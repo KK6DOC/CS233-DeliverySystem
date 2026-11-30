@@ -1,3 +1,4 @@
-Burgor|5.0|BasicBurgor
 Fries|5.99|A very small ammount of fries, like 2
 Animal Fries|5.99|Animal Shaped Fries
+FunDip|3.99|Description for FunDip
+Burgor|6.99|Basic Burgor

@@ -38,10 +38,10 @@ public class Order {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 
-    public String getDriver(String driverName) { return driverName; }
+    public String getDriver() { return driverName; }
     public void setDriver(String driverName) { this.status = driverName; }
 
-    public String getRating(String rating) { return rating; }
+    public Double getRating() { return rating; }
     public void setRating(String rating) { this.status = rating; }
     
     public double calculateTotalCost() {

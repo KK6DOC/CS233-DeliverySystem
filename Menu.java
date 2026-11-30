@@ -46,6 +46,10 @@ public class Menu {
         return menu.get(foodName);
     }
 
+    public HashMap<String, MenuItem> getAllMenuItems(){
+        return menu;
+    }
+
     public void viewMenuItems() {
         if (menu.isEmpty()) {
             System.out.println("Menu Empty.");
@@ -57,4 +61,7 @@ public class Menu {
             System.out.println(item.getName() + " " + item.getPrice() + " " + item.getDescription());
         }
     }
+
+
+
 }

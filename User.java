@@ -3,6 +3,7 @@ public abstract class User {
     protected String username;
     protected String password;
     protected String email;
+    public String role;
 
     public User(String username, String password, String email){
         this.username = username;

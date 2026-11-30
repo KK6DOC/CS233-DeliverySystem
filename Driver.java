@@ -9,6 +9,7 @@ public class Driver extends User {
     // Creates driver object
     public Driver(String username, String password, String email) {
         super(username, password, email);
+        role = "Driver";
     }
 
     public boolean getAvailabiliy(){ return availability; }

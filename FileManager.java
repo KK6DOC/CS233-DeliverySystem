@@ -61,11 +61,12 @@ public class FileManager {
         } else {
             System.out.println("ERROR: No user file ");
         }
-        System.out.println("ERROR: Couldn't Login");
+        System.out.println("ERROR: Couldn't Login ");
         return null;
     }
 
     public void initalizeDeliverySystem(DeliverySystem deliverySystem){
+        // Below is to create orders and add them to the delivery system
         File file = new File(orderFile);
         if (file.exists()){
             try (BufferedReader reader = new BufferedReader(new FileReader(file))){
@@ -96,4 +97,29 @@ public class FileManager {
         }
         return;
     }
+
+    public void saveMenu(Menu menu){
+        HashMap<String, MenuItem> currentMenu = menu.getAllMenuItems();
+        File file = new File(menuFile);
+        if (file.exists()){
+            try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))){
+                for (Map.Entry<String, MenuItem> entry : currentMenu.entrySet()) {
+                    String name = entry.getValue().getName();
+                    Double price = entry.getValue().getPrice();
+                    String desc = entry.getValue().getDescription();
+                    String line = name + "|" + price + "|" + desc;
+                    writer.write(line);
+                    writer.newLine();
+                }
+                System.out.println("INFO: Menu Saved");
+
+            } catch (IOException e) {
+                System.out.println("ERROR: Menu.txt BORK " + e.getMessage());
+            }
+        } else {
+            System.out.println("ERROR: No menu file ");
+        }
+        return;
+    }
 }
+        

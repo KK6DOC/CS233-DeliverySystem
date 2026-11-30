@@ -2,26 +2,225 @@ import java.io.*;
 import java.util.*;
 
 public class UserInterface {
-    
+
+    // TODO: Create a functionoing logout method.
+
     private Scanner scnr;
     private FileManager fileManager;
+    private Menu menu;
+    private DeliverySystem deliverySystem;
+    
+    public UserInterface(FileManager fileManager, Menu menu, DeliverySystem deliverySystem){
+        this.fileManager = fileManager;
+        this.menu = menu;
+        this.deliverySystem = deliverySystem;
 
-    public UserInterface(){
-        Scanner scnr = new Scanner(System.in);
-        System.out.println("Welcome to the Delivery Managment System.");    
-         
+        this.scnr = new Scanner(System.in);
+        System.out.println("Welcome to the Delivery Managment System. ");   
+        LoginInterface();
+        System.out.println("Progam Exited ");
     }
 
-    public String LoginInterface(){
-        System.out.println("Please enter your credentials below.");   
+    private void LoginInterface(){
+        System.out.println("Please enter your credentials below. ");
+
         System.out.println("Username: ");
         String username = scnr.nextLine();
         System.out.println("Password: ");
         String password = scnr.nextLine();
 
-        return null;
+        User user = fileManager.loginChecker(username, password);
+        if (user != null) {
+            switch (user.role){
+                case "Admin" : AdminInterface(user);
+                break;
+                case "Driver" : DriverInterface(user);
+                break;
+                case "Customer" : CustomerInterface(user);
+                break;
+                case null : ;
+                break;
+                default : ;
+            }
+        }
+    }
+
+    private void AdminInterface(User admin){
+        System.out.println("Welcome " + admin.getUsername() + ", what would you like to do: ");
+        boolean r = true;
+        
+        
+        while (r = true) {
+            System.out.println("1. Update/Change Menu. ");
+            System.out.println("2. View Orders. ");
+            System.out.println("3. Change Info. ");
+            System.out.println("4. Logout ");
+
+            int choice = scnr.nextInt();
+            switch(choice){
+                case 1: AdminUpdateMenu(admin); // WORKS WITH ERROR CHECK
+                break;
+                case 2: AdminViewOrders(admin);
+                break;
+                case 3: AdminUpdateInfo(admin); 
+                break;
+                case 4: return;
+                default: System.out.println("Please try again with a number.");
+            }
+        }
+    }
+
+    private void AdminUpdateMenu(User admin){
+        boolean r = true;
+        
+        while (r = true) {
+            System.out.println("1. Add Menu Item. ");
+            System.out.println("2. Update Menu Item. ");
+            System.out.println("3. Remove Menu Item. ");
+            System.out.println("4. Return. ");
+
+            int choice = scnr.nextInt();
+            switch(choice){
+                case 1: UIAddMenuItem();
+                break;
+                case 2: UIUpdateMenuItem();
+                break;
+                case 3: UIRemoveMenuItem();
+                break;
+                case 4: return;
+                default: System.out.println("Please try again with a number.");
+            }
+        }
+    }
+
+    private void UIAddMenuItem(){
+        System.out.println("Creating new Menu item.");
+        scnr.nextLine();
+
+        System.out.println("Enter the item name:");
+        String itemName = scnr.nextLine();
+
+        System.out.println("Enter the item price:");
+        Double itemPrice = Double.parseDouble(scnr.nextLine());
+
+        System.out.println("Enter the item description:");
+        String itemDesciption = scnr.nextLine();
+
+        try {
+            menu.addMenuItem(itemName, itemPrice, itemDesciption);
+        } catch (Exception e){
+            System.out.println("ERROR: Issues Adding Item");
+        }
+
+        fileManager.saveMenu(menu);
+    }
+
+    private void UIUpdateMenuItem(){
+        System.out.println("Updating Menu item.");
+        scnr.nextLine();
+    
+        System.out.println("Enter the item name:");
+        String itemName = scnr.nextLine();
+
+        System.out.println("Enter the new item price:");
+        Double itemPrice = Double.parseDouble(scnr.nextLine());
+
+        System.out.println("Enter the new item description:");
+        String itemDesciption = scnr.nextLine();
+
+        try {
+            menu.updateMenuItem(itemName, itemPrice, itemDesciption);
+        } catch (Exception e){
+            System.out.println("ERROR: Issues Updating Item");
+        }
+        fileManager.saveMenu(menu);
+    }
+
+    private void UIRemoveMenuItem(){
+        System.out.println("Removing Menu item.");
+        scnr.nextLine();
+
+        System.out.println("Enter the item name:");
+        String itemName = scnr.nextLine();
+
+        try {
+            menu.removeMenuItem(itemName);
+        } catch (Exception e){
+            System.out.println("ERROR: Issues Removing Item");
+        }
+        fileManager.saveMenu(menu);
+    }
+
+    private void AdminViewOrders(User admin){
+        boolean end = false;
+        for (int i = 0; end != false; i++){
+            if (deliverySystem.getOrder(i) != null){
+                System.out.println(
+                    deliverySystem.getOrder(i).getOrderId() + ", " +
+                    deliverySystem.getOrder(i).getCustomer() + ", " +
+                    deliverySystem.getOrder(i).getDriver() + ", " +
+                    deliverySystem.getOrder(i).getStatus()+ ", " +
+                    deliverySystem.getOrder(i).getItems() + ", " +
+                    deliverySystem.getOrder(i).getCost() + ", " +
+                    ""
+                );
+            } else {
+                end = true;
+            }
+        }
+    }
+    private void AdminUpdateInfo(User admin){
+        
     }
 
 
 
+    private void DriverInterface(User driver){
+        System.out.println("Welcome " + driver.getUsername() + ", what would you like to do: ");
+        boolean r = true;
+
+
+        while (r = true) {
+            System.out.println("1. Update/Change Menu. ");
+            System.out.println("1. View Orders. ");
+            System.out.println("3. Change Info. ");
+            System.out.println("4. Logout ");
+            
+            int choice = scnr.nextInt();
+            switch(choice){
+                case 1:
+                break; 
+                case 2: 
+                break; 
+                case 3: 
+                break; 
+                case 4: return;
+                default: System.out.println("Please try again with a number.");
+            }
+        }
+    }
+
+    private void CustomerInterface(User customer){
+        System.out.println("Welcome " + customer.getUsername() + ", what would you like to do: ");
+        boolean r = true;
+
+        System.out.println("1. Update/Change Menu. ");
+        System.out.println("1. View Orders. ");
+        System.out.println("3. Change Info. ");
+        System.out.println("4. Logout ");
+        
+        int choice = scnr.nextInt();
+        while (r = true) {
+            switch(choice){
+                case 1: 
+                break;
+                case 2: 
+                break;
+                case 3: 
+                break;
+                case 4: return;
+                default: System.out.println("Please try again with a number.");
+            }
+        }
+    }
 }
