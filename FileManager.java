@@ -20,13 +20,13 @@ public class FileManager {
                     String[] item = line.split("\\|");
                     menu.addMenuItem(item[0],Double.parseDouble(item[1]),item[2]);
                 }
-                System.out.println("INFO: Menu loaded ");
+                Debug.info("Menu loaded ");
 
             } catch (IOException e) {
-                System.out.println("ERROR: Menu.txt BORK " + e.getMessage());
+                Debug.error("Menu.txt BORK " + e.getMessage());
             }
         } else {
-            System.out.println("ERROR: No menu file ");
+            Debug.error("No menu file ");
         }
         return;
     }
@@ -56,12 +56,12 @@ public class FileManager {
                     }
                 }
             } catch (IOException e) {
-            System.out.println("ERROR: UserInfo.txt BORK");
+            Debug.error("UserInfo.txt BORK");
             } 
         } else {
-            System.out.println("ERROR: No user file ");
+            Debug.error("No user file ");
         }
-        System.out.println("ERROR: Couldn't Login ");
+        Debug.error("Couldn't Login ");
         return null;
     }
 
@@ -87,13 +87,13 @@ public class FileManager {
 
                     deliverySystem.addOrder(Integer.parseInt(item[0]), item[1], item[2], item[3], Double.parseDouble(item[4]), itemName, itemCost);
                 }
-                System.out.println("INFO: Orders loaded ");
+                Debug.info("Orders loaded ");
 
             } catch (IOException e) {
-                System.out.println("ERROR: Orders.txt BORK " + e.getMessage());
+                Debug.error("Orders.txt BORK " + e.getMessage());
             }
         } else {
-            System.out.println("ERROR: No orders file ");
+            Debug.error("No orders file ");
         }
         return;
     }
@@ -111,15 +111,56 @@ public class FileManager {
                     writer.write(line);
                     writer.newLine();
                 }
-                System.out.println("INFO: Menu Saved");
+                Debug.info("Menu Saved ");
 
             } catch (IOException e) {
-                System.out.println("ERROR: Menu.txt BORK " + e.getMessage());
+                Debug.error("Menu.txt BORK " + e.getMessage());
             }
         } else {
-            System.out.println("ERROR: No menu file ");
+            Debug.error("No menu file ");
         }
         return;
+    }
+
+    public void saveCredentials(User user, String originalUsername){
+        File file = new File(userFile);
+        if (file.exists()){
+            List<String> updatedLines = new ArrayList<>();
+            boolean userFound = false;
+            try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split("\\|");
+                    if (parts.length >= 4 && parts[0].equals(originalUsername)) {
+                        String updatedLine = user.getUsername() + "|"
+                                + user.getPassword() + "|"
+                                + user.getEmail() + "|"
+                                + user.role;
+                        updatedLines.add(updatedLine);
+                        userFound = true;
+                        Debug.info("Found User");
+                    } else {
+                        updatedLines.add(line);
+                    }
+                }
+            } catch (IOException e) {
+                Debug.error("UserCredentials.txt BORK " + e.getMessage());
+                return;
+            }
+
+            try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
+                for (String updatedLine : updatedLines) {
+                    writer.write(updatedLine);
+                    writer.newLine();
+                }
+                Debug.info("New Credentials Saved ");
+            } catch (IOException e) {
+                Debug.error("UserCredentials.txt BOR somehow " + e.getMessage());
+            }
+            
+        } else {
+            Debug.error("No users file ");
+        }
     }
 }
         

@@ -11,14 +11,14 @@ public class Menu {
 
     public void addMenuItem(String foodName, double price, String description) {
         menu.put(foodName, new MenuItem(foodName, price, description));
-        System.out.println("INFO: Added " + foodName);
+        Debug.info("Added " + foodName);
     }
     
     public void removeMenuItem(String foodName){
         if (menu.remove(foodName) != null) { 
-            System.out.println("INFO: Removed " + foodName);    
+            Debug.info("Removed " + foodName);    
         } else {
-            System.out.println("INFO: Not Found ");    
+            Debug.info("Not Found ");    
         }
     }
     
@@ -27,9 +27,9 @@ public class Menu {
         if (item != null){
             item.setPrice(price);
             item.setDescription(description);
-            System.out.println("INFO: Updated " + foodName);
+            Debug.info("Updated " + foodName);
         } else {
-            System.out.println("INFO: Not Found ");
+            Debug.info("Not Found ");
         }
     }
 

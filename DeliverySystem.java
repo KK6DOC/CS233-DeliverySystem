@@ -29,7 +29,11 @@ public class DeliverySystem {
     }
     // Returns order based on ordernumber.
     public Order getOrder(int orderNumber){
-        return allOrders.get(orderNumber);
+        if (orderNumber > allOrders.size()-1){
+            return null;    
+        } else {
+            return allOrders.get(orderNumber);
+        }
     }
 
     // Create method to initialize ready drivers into Stack
