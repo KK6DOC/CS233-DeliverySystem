@@ -7,7 +7,7 @@ public class Main {
         // 3. Initalize the Delivery System, with all items from Orders.txt, and all Registerd Drivers
         // 4. Launch the  CLI, so a user can now interact.
 
-
+        Debug.messages = false;
 
         // 1:
         FileManager fileManager= new FileManager();
@@ -16,18 +16,18 @@ public class Main {
         Menu menu = new Menu();
         fileManager.initializeMenu(menu);
         if (menu.getMenuItem("Burgor") != null) {
-            System.out.println("INFO: Generic Menu Item Present");
+            Debug.info("Generic Menu Item Present");
         } else {
-            System.out.println("INFO: Generic Menu Item Missing");
+            Debug.info("Generic Menu Item Missing");
         }
 
         // 3: 
         DeliverySystem deliverySystem = new DeliverySystem();
         fileManager.initalizeDeliverySystem(deliverySystem);
         if (deliverySystem.getOrder(0).getCustomer().equals("James")){
-            System.out.println("INFO: Generic Order Item Present");
+            Debug.info("Generic Order Item Present");
         } else {
-            System.out.println("INFO: Generic ORder Item Missing");
+            Debug.info("Generic ORder Item Missing");
         }
 
         // 4:
