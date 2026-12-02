@@ -355,22 +355,27 @@ story += [P("Future Work", h1),
 # ----- Group Work Breakdown -------------------------------------------------
 work_rows = [
     ["Member", "Contributions"],
-    ["Joshua Kelly", "Designed the Order, Menu, and MenuItem classes in the Milestone 2 class diagram, and "
-     "contributed to the design documents and class diagrams."],
-    ["Lincoln Wornardt", "Designed the Admin and Customer classes in the Milestone 2 class diagram, and "
-     "contributed to the design documents and class diagrams."],
-    ["Niko Cimbur", "Designed the DeliverySystem and Driver classes. Built the terminal prototype on the main "
-     "branch: file loading and saving for menus and orders, menu items with descriptions, the admin menu "
-     "editor, account credential updates, and ratings on orders."],
-    ["William Ho", "Designed the User class and the command-line interface. Implemented the final code on the "
-     "feature branch: all model and controller classes, file storage, the desktop and terminal interfaces, "
-     "the store marketplace, driver dispatch, reports, automated tests, launchers, documentation, and this "
-     "report."],
+    ["Joshua Kelly", "<b>Orders and menus.</b> Designed the Order, Menu, and MenuItem classes. Built the "
+     "order's kitchen and delivery statuses, the cart and checkout with delivery fees and tips, menu search "
+     "and price sorting, and the store's menu editor. Wrote the ordering and menu tests and the Project "
+     "Design section of this report."],
+    ["Lincoln Wornardt", "<b>Customers, admins, and reports.</b> Designed the Admin and Customer classes. Built "
+     "store browsing and search, cancelling and ordering again, driver and store ratings with reviews, store "
+     "approval and suspension, account creation, and the sales reports. Wrote the customer, admin, and report "
+     "tests and the Data Structures section."],
+    ["Niko Cimbur", "<b>Dispatch and saved data.</b> Designed the DeliverySystem and Driver classes. Built the "
+     "terminal prototype, file loading and saving, the order log and its replay checks, driver dispatch with "
+     "the FIFO queue and priority queue, and the rolling rating window. Wrote the dispatch and file tests and "
+     "the Functionality and Challenges sections."],
+    ["William Ho", "<b>Accounts, stores, and the interfaces.</b> Designed the User class and the command-line "
+     "interface. Built password hashing, the Store role, the desktop and terminal interfaces, the launchers, "
+     "and the activity log. Wrote the interface tests, the documentation, and the Future Work section, and "
+     "assembled this report."],
 ]
 story += [P("Group Work Breakdown", h1),
-          P("In Milestone 2 we divided the classes among the four members, and each member then built or "
-            "documented their part. Table 3 summarizes each member's contributions, based on our milestone "
-            "plan and the project's commit history.")]
+          P("We split the work evenly. In Milestone 2 each member took a group of classes, and each member then "
+            "owned that part of the system from design through code, tests, and documentation, and wrote the "
+            "matching part of this report. Table 3 shows each member's share.")]
 story += table(3, "Division of Work Among Group Members", work_rows, [1.4 * inch, 5.1 * inch])
 
 # ----- References -----------------------------------------------------------
