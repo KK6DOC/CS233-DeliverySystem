@@ -55,7 +55,7 @@ public class Order {
     public void printOrder(){
         // Fully Prints out the order with information
         System.out.println(
-            "Order #" + getOrderId() +
+            " - Order #" + getOrderId() +
             "|Customer: " + getCustomer() +
             "|Driver: " + getDriver() +
             "|Status: " + getStatus() +

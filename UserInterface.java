@@ -23,12 +23,12 @@ public class UserInterface {
         System.out.println("=v= Please enter your credentials below. ");
 
         while (true) {
-            System.out.println("> Username: ");
+            System.out.print("> Username: ");
             String username = scnr.nextLine();
             if (username.equals("DONE")){
                 break;
             }
-            System.out.println("> Password: ");
+            System.out.print("> Password: ");
             String password = scnr.nextLine();
 
             User user = fileManager.loginChecker(username, password);
@@ -43,7 +43,7 @@ public class UserInterface {
                     default : break;
                 }
             }
-            System.out.println("=!= Try Again or Type 'DONE' to leave");
+            System.out.println("=!= Login In or Type 'DONE' to leave");
         }
     }
     
@@ -57,6 +57,7 @@ public class UserInterface {
             System.out.println("2. View Orders. ");
             System.out.println("3. Change Info. ");
             System.out.println("4. Logout ");
+            System.out.print("> ");
 
             int choice = Integer.parseInt(scnr.nextLine());
             switch(choice){
@@ -81,6 +82,7 @@ public class UserInterface {
             System.out.println("3. Update Menu Item. ");
             System.out.println("4. Remove Menu Item. ");
             System.out.println("5. Return. ");
+            System.out.print("> ");
 
             int choice = Integer.parseInt(scnr.nextLine());
             switch(choice){
@@ -108,7 +110,7 @@ public class UserInterface {
         System.out.println("=+= Creating new Menu item.");
 
         // First add the Item Name. check if its "Valid"
-        System.out.println("> Enter the item name:");
+        System.out.print("> Enter the item name: ");
         String itemName = scnr.nextLine();
         if (itemName.contains("|")){
             System.out.println("=!= Please Try Again.");
@@ -116,7 +118,7 @@ public class UserInterface {
             return;
         }
         // Then add the price, check if its "Valid"
-        System.out.println("> Enter the item price:");
+        System.out.print("> Enter the item price: ");
         Double itemPrice;
         try {
             itemPrice = Double.parseDouble(scnr.nextLine());
@@ -126,7 +128,7 @@ public class UserInterface {
             return;
         }
         // Then add description, check if its "Valid"
-        System.out.println("> Enter the item description:");
+        System.out.print("> Enter the item description: ");
         String itemDesciption = scnr.nextLine();
         if (itemDesciption.contains("|")){
             System.out.println("=!= Please Try Again.");
@@ -141,16 +143,17 @@ public class UserInterface {
             Debug.error("Issues Adding Item");
         }
         // Save if no Errors
+        System.out.println("=== " + itemName + " added to menu.");
         fileManager.saveMenu();
     }
 
     private void UIUpdateMenuItem(){
         System.out.println("=== Updating Menu item.");
         // Get Item Name
-        System.out.println("> Enter the item name:");
+        System.out.print("> Enter the item name: ");
         String itemName = scnr.nextLine();
         // Check new Item Price
-        System.out.println("> Enter the new item price:");
+        System.out.print("> Enter the new item price: ");
         Double itemPrice;
         try {
             itemPrice = Double.parseDouble(scnr.nextLine());
@@ -160,7 +163,7 @@ public class UserInterface {
             return;
         }
         // Check new Item Description
-        System.out.println("> Enter the new item description:");
+        System.out.print("> Enter the new item description: ");
         String itemDesciption = scnr.nextLine();
         if (itemDesciption.contains("|")){
             System.out.println("=!= Please Try Again.");
@@ -171,27 +174,29 @@ public class UserInterface {
         try {
             menu.updateMenuItem(itemName, itemPrice, itemDesciption);
         } catch (Exception e){
-            System.out.println("=!= Please Try Again.");
+            System.out.println("=!= Menu Item to update not found");
             Debug.error("Issues Updating Item");
         }
         // Save if no Errors
+        System.out.println("=== " + itemName + " updated on menu.");
         fileManager.saveMenu();
     }
 
     private void UIRemoveMenuItem(){
         System.out.println("=-= Removing Menu item.");
         // Get item name
-        System.out.println("> Enter the item name:");
+        System.out.print("> Enter the item name: ");
         String itemName = scnr.nextLine();
 
         // Try to remove
         try {
             menu.removeMenuItem(itemName);
         } catch (Exception e){
-            System.out.println("=!= Please Try Again.");
+            System.out.println("=!= Menu item to remove not found.");
             Debug.error("Issues Removing Item");
         }
         // Save Menu Changes
+        System.out.println("=== " + itemName + " removed from menu.");
         fileManager.saveMenu();
     }
 
@@ -217,10 +222,11 @@ public class UserInterface {
             System.out.println("1. View Menu ");
             System.out.println("2. View Current Order ");
             System.out.println("3. Deliver Current Order ");
-            System.out.println("4. View ORder Delivery History ");
+            System.out.println("4. View Order Delivery History ");
             System.out.println("5. View Average Rating ");
             System.out.println("6. Change Info ");
             System.out.println("7. Logout ");
+            System.out.print("> ");
             
             int choice = Integer.parseInt(scnr.nextLine());
             switch (choice) {
@@ -267,6 +273,7 @@ public class UserInterface {
         try {
             if (current == null) {
                 System.out.println("=+= No active order. Assigning next pending order...");
+                deliverySystem.assignOrdersToDrivers();
             } else {
                 deliverySystem.completeOrder(current, driver);
             }
@@ -274,6 +281,7 @@ public class UserInterface {
         } catch (Exception e) {
             Debug.error("Issues Updating Delivery Status");
         }
+        System.out.println("=== Order #" + current.getOrderId() + " has been delivered");
     }
 
     private void UIViewDriverHistory(Driver driver) {
@@ -306,6 +314,7 @@ public class UserInterface {
             System.out.println("4. Rate Driver ");
             System.out.println("5. Change Info ");
             System.out.println("6. Logout ");
+            System.out.print("> ");
 
             int choice = Integer.parseInt(scnr.nextLine());
             switch (choice) {
@@ -363,7 +372,7 @@ public class UserInterface {
             return;
         }
 
-        int newOrderId = deliverySystem.getAllOrders().size() - 1;
+        int newOrderId = deliverySystem.getAllOrders().size();
         deliverySystem.addOrder(newOrderId, customer.getUsername(), itemNames, itemCosts);
         fileManager.saveOrders();
         System.out.println("=+= Order #" + newOrderId + " placed successfully!");
@@ -417,7 +426,7 @@ public class UserInterface {
             return;
         }
         // Now we ask for the rating from 1-5 stars
-        System.out.print("Enter rating (1 to 5 stars): ");
+        System.out.print("> Enter rating (1 to 5 stars): ");
         double rating = Double.parseDouble(scnr.nextLine());
         if (rating < 1.0 || rating > 5.0) {
             System.out.println("=!= Rating must be between 1.0 and 5.0.");
@@ -427,7 +436,7 @@ public class UserInterface {
         targetOrder.setRating(rating);
         deliverySystem.getDriver(targetOrder.getDriver()).addRating(rating);
         deliverySystem.insertDriverIntoReadyStack(deliverySystem.getDriver(targetOrder.getDriver()));
-        
+
         fileManager.saveOrders();
         System.out.println("=== Rated driver " + targetOrder.getDriver() + " " + rating + " stars.");
     }
@@ -444,58 +453,68 @@ public class UserInterface {
             System.out.println("2. Email ");
             System.out.println("3. Password ");
             System.out.println("4. Return and save changes ");
-
+            System.out.println("5. Exit without changes ");
+            System.out.print("> ");
+            
             int choice = Integer.parseInt(scnr.nextLine());
             switch(choice){
                 case 1: 
                     if (r){
-                        System.out.println("Functionality not Implemented.");
+                        System.out.println("=!= Functionality not Implemented.");
                     } else {
                         // CURRENTLY NOT IMPLEMENTED !!!!!!!!!!!!!!!
                         System.out.println("=!= Updating Username");
-                        System.out.println("> Enter new username:");
+                        System.out.print("> Enter new username: ");
                         String username = scnr.nextLine();
                         if (username.contains("|")){
                             System.out.println("=!= Invalid Please Try Again.");
                             Debug.error("Contained '|'");
                             break;
                         }
+                        System.out.println("=== Entered");
                         user.setUsername(username);
                     }
                     break;
                 case 2:                     
                     System.out.println("=!= Updating Email");
-                    System.out.println("> Enter new Email");
+                    System.out.print("> Enter new Email: ");
                     String email = scnr.nextLine();
                     if (email.contains("|")){
                         System.out.println("=!= Invalid Please Try Again.");
                         Debug.error("Contained '|'");
                         break;
                     }
+                    System.out.println("=== Entered");
                     user.setEmail(email);
                     break;
                 case 3:                     
                     System.out.println("=!= Updating Password");
-                    System.out.println("> Enter new Password");
+                    System.out.print("> Enter new Password: ");
                     String password = scnr.nextLine();
                     if (password.contains("|")){
                         System.out.println("=!= Invalid Please Try Again.");
                         Debug.error("Contained '|'");
                         break;
                     }
+                    System.out.println("=== Entered");
                     user.setPassword(password);
                     break;
                 case 4: 
                     if (fileManager.saveCredentials(user, originalname)){
                         return;
-                    } else{
+                    } else {
                         System.out.println("=!= Username taken, Please Try Again.");
                         user.setUsername(originalname);
-                        user.setPassword(originalpassword);
-                        user.setEmail(orignalemail);
                         break;
                     }
-                default: System.out.println("=!= Please try again with a valid number.");
+                case 5:
+                    user.setUsername(originalname);
+                    user.setPassword(originalpassword);
+                    user.setEmail(orignalemail);
+                    return;
+                default: 
+                    System.out.println("=!= Please try again with a valid number.");
+                    break;
             }
         }
     }

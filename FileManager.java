@@ -129,7 +129,7 @@ public class FileManager {
                         }
                     }
                     // Next we add ratings for completed orders
-                    if (assignedDriver != null && !item[2].equals("None") && !item[3].equals("Enroute") && Double.parseDouble(item[4]) > 0.0) {
+                    if (assignedDriver != null && !item[2].equals("None") && item[3].equals("Delivered") && Double.parseDouble(item[4]) > 0.0) {
                         assignedDriver.addRating(Double.parseDouble(item[4]));
                     }
                 }
