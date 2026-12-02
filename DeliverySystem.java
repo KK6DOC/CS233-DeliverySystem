@@ -5,18 +5,51 @@ public class DeliverySystem {
     private Queue<Order> ordersQueue;
     private ArrayList<Order> allOrders;
     private Stack<String> readyDriverNames;
-    private ArrayList<Driver> allDrivers;
+    private HashMap<String, Driver> allDrivers;
 
     public DeliverySystem() {
         this.ordersQueue = new LinkedList<>();
-        this.readyDriverNames = new Stack<>();
         this.allOrders = new ArrayList<>();
+        this.readyDriverNames = new Stack<>();
+        this.allDrivers = new HashMap<>();
     }
+
+    public void initalize(){
+        readyDriverNames.clear();
+
+        List<Driver> availableDrivers = new ArrayList<>();
+        
+        // 1. Loop through each entry in allDrivers
+        for (Map.Entry<String, Driver> entry : allDrivers.entrySet()) {
+            Driver driver = entry.getValue();
+            if (driver == null) {
+                continue;
+            }
+            // 2. Recalculate and get their average rating
+            driver.getAverageRating();
+            // 3. Grab only available drivers
+            if (driver.getAvailability()) {
+                availableDrivers.add(driver);
+            }
+        }
+        // Had to use AI for this, didn't want to have a pain in my ass to sort everything
+        availableDrivers.sort(Comparator.comparingDouble(Driver::getAverageRating));
+        // Add all the drivers to stack.
+        for (Driver driver : availableDrivers) {
+            readyDriverNames.push(driver.getUsername());
+        }
+    }
+
+    // All methods pertaining to modifying the orders Queue and All orders
     public void addOrder(int orderNum, String customer, ArrayList<String> foodNames, ArrayList<Double> foodCost){
         // Add order for new orders, presets driver to none, and status to pending
+        // Adds both to all order, and queue
         allOrders.add(new Order(orderNum, customer, foodNames, foodCost));
         ordersQueue.add(new Order(orderNum, customer, foodNames, foodCost));
+        // Finally if there is any drivers avaiable it will assign it to them.
+        assignOrdersToDrivers();
     }
+    
     public void addOrder(int orderNum, String customer, String driverName, String status, double rating, ArrayList<String> foodNames, ArrayList<Double> foodCost) {
         // Add order with driver and status already defined
         // Create new Order Object based on arguments
@@ -27,6 +60,7 @@ public class DeliverySystem {
             ordersQueue.add(order);
         }
     }
+    
     public Order getOrder(int orderNumber){
         // Returns order based on ordernumber.
         if (orderNumber > allOrders.size()-1){
@@ -35,16 +69,22 @@ public class DeliverySystem {
             return allOrders.get(orderNumber);
         }
     }
-
-    // Create method to initialize ready drivers into Stack
-    public void addDriver(Driver driver){
-
-    }
+    
     public ArrayList<Order> getAllOrders() {
-        // Returns all Orders
+        // Returns all Orders as an array
         return allOrders;
     }
-    public ArrayList<Order> getOrdersByCustomer(String customerUsername) {
+    
+    // All methods pertaining to modifying Drivers
+    public void addDriver(Driver driver){
+        allDrivers.put(driver.getUsername(), driver);
+    }
+
+    public Driver getDriver(String name){
+        return allDrivers.get(name);
+    }
+
+    public ArrayList<Order> getCustomerHistory(String customerUsername) {
         // Goes through allOrders and returns those that match customer username as an array
         ArrayList<Order> customerOrders = new ArrayList<>();
         for (Order o : allOrders) {
@@ -73,19 +113,47 @@ public class DeliverySystem {
         }
         return history;
     }
-    // Assigns the next order in the queue to driver username
-    public Order assignNextOrderToDriver(String driverUsername) {
-        Order next = ordersQueue.poll();
-        if (next != null) {
-            // Find matching order in allOrders so both stay in sync
-            for (Order o : allOrders) {
-                if (o.getOrderId() == next.getOrderId()) {
-                    o.setDriver(driverUsername);
-                    o.setStatus("Enroute");
-                    return o;
-                }
+
+    public void assignOrdersToDrivers() {
+        // Just goes though assigning every driver order pair
+        while (!ordersQueue.isEmpty() && !readyDriverNames.isEmpty()) {
+            Order nextOrder = ordersQueue.poll();
+            String driverUsername = readyDriverNames.pop();
+
+            Driver driver = allDrivers.get(driverUsername);
+            driver.setAvailability(false);
+
+            // Update order assignment & status (adjust setter names if your Order class uses different ones)
+            nextOrder.setDriver(driverUsername);
+            nextOrder.setStatus("Enroute");
+        }
+    }
+
+    public void insertDriverIntoReadyStack(Driver driver) {
+        // New temp stack for higher rated drivers
+        Stack<String> tempStack = new Stack<>();
+        // Move drivers in the with a higher rating into new stack so they stay above
+        while (!readyDriverNames.isEmpty()) {
+            if (allDrivers.get(readyDriverNames.peek()).getAverageRating() > driver.getAverageRating()) {
+                tempStack.push(readyDriverNames.pop());
+            } else {
+                break;
             }
         }
-        return null;
+        // Insert the driver at their right position
+        readyDriverNames.push(driver.getUsername());
+        // Add higher-rated drivers back onto the top of the stack
+        while (!tempStack.isEmpty()) {
+            readyDriverNames.push(tempStack.pop());
+        }
     }
+
+    public void completeOrder(Order order, Driver driver) {
+        order.setStatus("Delivered");
+        driver.setAvailability(true);
+        insertDriverIntoReadyStack(driver);
+        // Assign any queued orders if orders are waiting
+        assignOrdersToDrivers();
+    }
+
 }

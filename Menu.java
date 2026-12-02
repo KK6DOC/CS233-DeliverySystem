@@ -55,7 +55,7 @@ public class Menu {
             System.out.println("=!= Menu Empty.");
             return;
         }
-        System.out.println("=v= Full Resturant Menu ===");
+        System.out.println("=v= Full Resturant Menu ");
         for (Map.Entry<String, MenuItem> entry : menu.entrySet()) {
             MenuItem item = entry.getValue();
             System.out.println(" - " + item.getName() + "|" + item.getPrice() + "|" + item.getDescription());

@@ -21,11 +21,13 @@ public class UserInterface {
 
     private void LoginInterface(){
         System.out.println("=v= Please enter your credentials below. ");
-        boolean r = true;
 
-        while (r == true) {
+        while (true) {
             System.out.println("> Username: ");
             String username = scnr.nextLine();
+            if (username.equals("DONE")){
+                break;
+            }
             System.out.println("> Password: ");
             String password = scnr.nextLine();
 
@@ -38,9 +40,10 @@ public class UserInterface {
                     break;
                     case "Customer" : CustomerInterface(user);
                     break;
-                    default : System.out.println("=!= Reopen Program to Try Again.");
+                    default : break;
                 }
             }
+            System.out.println("=!= Try Again or Type 'DONE' to leave");
         }
     }
     
@@ -57,7 +60,7 @@ public class UserInterface {
 
             int choice = Integer.parseInt(scnr.nextLine());
             switch(choice){
-                case 1: AdminUpdateMenu(); // WORKS WITH ERROR CHECK
+                case 1: AdminUpdateMenu();
                 break;
                 case 2: AdminViewOrders();
                 break;
@@ -70,26 +73,30 @@ public class UserInterface {
     }
     
     private void AdminUpdateMenu(){
-        boolean r = true;
         System.out.println("=== What would you like to modify about the menu:");
-        while (r == true) {
-            System.out.println("1. Add Menu Item. ");
-            System.out.println("2. Update Menu Item. ");
-            System.out.println("3. Remove Menu Item. ");
-            System.out.println("4. Return. ");
+        while (true) {
+            
+            System.out.println("1. View Menu. ");
+            System.out.println("2. Add Menu Item. ");
+            System.out.println("3. Update Menu Item. ");
+            System.out.println("4. Remove Menu Item. ");
+            System.out.println("5. Return. ");
 
             int choice = Integer.parseInt(scnr.nextLine());
             switch(choice){
-                case 1: 
-                    UIAddMenuItem();
+                case 1:
+                    menu.viewMenuItems();
                     break;
                 case 2: 
-                    UIUpdateMenuItem();
+                    UIAddMenuItem();
                     break;
                 case 3: 
-                    UIRemoveMenuItem();
+                    UIUpdateMenuItem();
                     break;
                 case 4: 
+                    UIRemoveMenuItem();
+                    break;
+                case 5: 
                     return;
                 default: 
                     System.out.println("=!= Please try again with a valid number.");
@@ -100,57 +107,92 @@ public class UserInterface {
     private void UIAddMenuItem(){
         System.out.println("=+= Creating new Menu item.");
 
+        // First add the Item Name. check if its "Valid"
         System.out.println("> Enter the item name:");
         String itemName = scnr.nextLine();
-
+        if (itemName.contains("|")){
+            System.out.println("=!= Please Try Again.");
+            Debug.error("Contained '|'");
+            return;
+        }
+        // Then add the price, check if its "Valid"
         System.out.println("> Enter the item price:");
-        Double itemPrice = Double.parseDouble(scnr.nextLine());
-
+        Double itemPrice;
+        try {
+            itemPrice = Double.parseDouble(scnr.nextLine());
+        } catch (Exception e){
+            System.out.println("=!= Please Try Again.");
+            Debug.error("Double was invalid");
+            return;
+        }
+        // Then add description, check if its "Valid"
         System.out.println("> Enter the item description:");
         String itemDesciption = scnr.nextLine();
-
+        if (itemDesciption.contains("|")){
+            System.out.println("=!= Please Try Again.");
+            Debug.error("Contained '|'");
+            return;
+        }
+        // If there is any other issue, check
         try {
             menu.addMenuItem(itemName, itemPrice, itemDesciption);
         } catch (Exception e){
+            System.out.println("=!= Please Try Again.");
             Debug.error("Issues Adding Item");
         }
-
-        fileManager.saveMenu(menu);
+        // Save if no Errors
+        fileManager.saveMenu();
     }
 
     private void UIUpdateMenuItem(){
         System.out.println("=== Updating Menu item.");
-    
+        // Get Item Name
         System.out.println("> Enter the item name:");
         String itemName = scnr.nextLine();
-
-        System.out.println("? Enter the new item price:");
-
-        Double itemPrice = Double.parseDouble(scnr.nextLine());
-
+        // Check new Item Price
+        System.out.println("> Enter the new item price:");
+        Double itemPrice;
+        try {
+            itemPrice = Double.parseDouble(scnr.nextLine());
+        } catch (Exception e){
+            System.out.println("=!= Please Try Again.");
+            Debug.error("Double was invalid");
+            return;
+        }
+        // Check new Item Description
         System.out.println("> Enter the new item description:");
         String itemDesciption = scnr.nextLine();
-
+        if (itemDesciption.contains("|")){
+            System.out.println("=!= Please Try Again.");
+            Debug.error("Contained '|'");
+            return;
+        }
+        // If there is any other issue, check
         try {
             menu.updateMenuItem(itemName, itemPrice, itemDesciption);
         } catch (Exception e){
+            System.out.println("=!= Please Try Again.");
             Debug.error("Issues Updating Item");
         }
-        fileManager.saveMenu(menu);
+        // Save if no Errors
+        fileManager.saveMenu();
     }
 
     private void UIRemoveMenuItem(){
         System.out.println("=-= Removing Menu item.");
-
+        // Get item name
         System.out.println("> Enter the item name:");
         String itemName = scnr.nextLine();
 
+        // Try to remove
         try {
             menu.removeMenuItem(itemName);
         } catch (Exception e){
+            System.out.println("=!= Please Try Again.");
             Debug.error("Issues Removing Item");
         }
-        fileManager.saveMenu(menu);
+        // Save Menu Changes
+        fileManager.saveMenu();
     }
 
     private void AdminViewOrders(){
@@ -158,15 +200,7 @@ public class UserInterface {
         System.out.println("=== Start of Orders List === ");
         for (int i = 0; end == false; i++){
             if (deliverySystem.getOrder(i) != null){
-                System.out.println(
-                    deliverySystem.getOrder(i).getOrderId() + ", " +
-                    deliverySystem.getOrder(i).getCustomer() + ", " +
-                    deliverySystem.getOrder(i).getDriver() + ", " +
-                    deliverySystem.getOrder(i).getStatus()+ ", " +
-                    deliverySystem.getOrder(i).getItems() + ", " +
-                    deliverySystem.getOrder(i).getCost() + ", " +
-                    ""
-                );
+                deliverySystem.getOrder(i).printOrder();
             } else {
                 end = true;
             }
@@ -178,36 +212,38 @@ public class UserInterface {
     private void DriverInterface(User user){
         Driver driver = (Driver) user;
         System.out.println("=v= Welcome " + driver.getUsername() + ", what would you like to do: ");
-        boolean r = true;
 
-        while (r == true) {
-            System.out.println("1. View Current Order ");
-            System.out.println("2. Pick Up / Deliver Current Order ");
-            System.out.println("3. View Delivery History ");
-            System.out.println("4. View Average Rating ");
-            System.out.println("5. Change Info. ");
-            System.out.println("6. Logout ");
+        while (true) {
+            System.out.println("1. View Menu ");
+            System.out.println("2. View Current Order ");
+            System.out.println("3. Deliver Current Order ");
+            System.out.println("4. View ORder Delivery History ");
+            System.out.println("5. View Average Rating ");
+            System.out.println("6. Change Info ");
+            System.out.println("7. Logout ");
             
             int choice = Integer.parseInt(scnr.nextLine());
             switch (choice) {
                 case 1:
-                    UIViewCurrentOrder(driver);
+                    menu.viewMenuItems();
                     break;
                 case 2:
-                    UIDeliverCurrentOrder(driver);
+                    UIViewCurrentOrder(driver);
                     break;
                 case 3:
-                    UIViewDriverHistory(driver);
+                    UIDeliverCurrentOrder(driver);
                     break;
                 case 4:
-                    UIViewDriverRating(driver);
+                    UIViewDriverHistory(driver);
                     break;
                 case 5:
-                    UpdateInfo(driver);
+                    UIViewDriverRating(driver);
                     break;
                 case 6:
-                    r = false;
+                    UpdateInfo(driver);
                     break;
+                case 7:
+                    return;
                 default:
                     System.out.println("=!= Please try again with a valid number.");
             }
@@ -231,25 +267,10 @@ public class UserInterface {
         try {
             if (current == null) {
                 System.out.println("=+= No active order. Assigning next pending order...");
-                current = deliverySystem.assignNextOrderToDriver(driver.getUsername());
-                if (current == null) {
-                    System.out.println("=!= No pending orders available right now.");
-                    return;
-                }
-                System.out.println("=+= Order #" + current.getOrderId() + " is now Enroute!");
-                printOrderDetails(current);
             } else {
-                System.out.println("> Mark Order #" + current.getOrderId() + " as Delivered? (y/n):");
-                String confirm = scnr.nextLine().trim().toLowerCase();
-                if (confirm.equals("y") || confirm.equals("yes")) {
-                    current.setStatus("Delivered");
-                    driver.setAvailabiliy(true);
-                    System.out.println("=+= Order #" + current.getOrderId() + " marked as Delivered!");
-                } else {
-                    System.out.println("=-= Delivery not completed.");
-                }
+                deliverySystem.completeOrder(current, driver);
             }
-            fileManager.saveOrders(deliverySystem);
+            fileManager.saveOrders();
         } catch (Exception e) {
             Debug.error("Issues Updating Delivery Status");
         }
@@ -269,43 +290,42 @@ public class UserInterface {
 
     private void UIViewDriverRating(Driver driver) {
         System.out.println("=== Average Rating ===");
-        System.out.printf("Current Average Rating: %.2f / 5.00%n", driver.getAverageRating());
+        System.out.println("Current Average Rating is " + driver.getAverageRating() + " stars.");
     }
 
     // LIST OF ALL CUSTOMER MENU METHODS
     private void CustomerInterface(User user) {
         Customer customer = (Customer) user;
         System.out.println("=v= Welcome " + customer.getUsername() + ", what would you like to do: ");
-        boolean r = true;
+        
 
-        while (r == true) {
-            System.out.println("1. Place Order ");
-            System.out.println("2. View Order History ");
-            System.out.println("3. Rate Driver ");
-            System.out.println("4. Cancel Order ");
+        while (true) {
+            System.out.println("1. View Menu ");
+            System.out.println("2. Place Order ");
+            System.out.println("3. View Order History ");
+            System.out.println("4. Rate Driver ");
             System.out.println("5. Change Info ");
             System.out.println("6. Logout ");
 
             int choice = Integer.parseInt(scnr.nextLine());
             switch (choice) {
                 case 1:
-                    UIPlaceOrder(customer);
+                    menu.viewMenuItems();
                     break;
                 case 2:
-                    UIViewCustomerOrders(customer);
+                    UIPlaceOrder(customer);
                     break;
                 case 3:
-                    UIRateDriver(customer);
+                    UIViewCustomerOrders(customer);
                     break;
                 case 4:
-                    UICancelOrder(customer);
+                    UIRateDriver(customer);
                     break;
                 case 5:
                     UpdateInfo(customer);
                     break;
                 case 6:
-                    r = false;
-                    break;
+                    return;
                 default:
                     System.out.println("=!= Please try again with a valid number.");
             }
@@ -313,149 +333,103 @@ public class UserInterface {
     }
     
     private void UIPlaceOrder(Customer customer) {
-        System.out.println("=+= Placing New Order");
+        ArrayList<String> itemNames = new ArrayList<>();
+        ArrayList<Double> itemCosts = new ArrayList<>();
+
         menu.viewMenuItems();
+        System.out.println("=== Enter item names one at a time (type 'DONE' to finish)");
+        
+        while (true) {
+            System.out.print("> Type item name: ");
+            String itemName = scnr.nextLine().trim();
 
-        ArrayList<String> selectedNames = new ArrayList<>();
-        ArrayList<Double> selectedCosts = new ArrayList<>();
-
-        boolean adding = true;
-        while (adding == true) {
-            System.out.println("> Enter item name to add (or type 'DONE' to finish):");
-            String input = scnr.nextLine().trim();
-            if (input.equalsIgnoreCase("DONE")) {
-                adding = false;
-            } else {
-                MenuItem item = menu.getMenuItem(input);
-                if (item != null) {
-                    selectedNames.add(item.getName());
-                    selectedCosts.add(item.getPrice());
-                    System.out.println("=+= Added " + item.getName() + " ($" + item.getPrice() + ")");
-                } else {
-                    System.out.println("=!= Item not found on menu. Check spelling and try again.");
-                }
+            if (itemName.equals("DONE")) {
+                break;
             }
+
+            MenuItem menuItem = menu.getMenuItem(itemName);
+            if (menuItem == null) {
+                System.out.println("=!= Item not found on menu.");
+                continue;
+            }
+
+            itemNames.add(menuItem.getName());
+            itemCosts.add(menuItem.getPrice());
+            System.out.println("=+= Added " + menuItem.getName() + " ($" + menuItem.getPrice() + ")");
         }
 
-        if (selectedNames.isEmpty()) {
-            System.out.println("=-= Order cancelled (no items selected).");
+        if (itemNames.isEmpty()) {
+            System.out.println("=!= Order cancelled because no items were added.");
             return;
         }
 
-        try {
-            int newOrderId = deliverySystem.getAllOrders().size();
-            deliverySystem.addOrder(newOrderId, customer.getUsername(), selectedNames, selectedCosts);
-            fileManager.saveOrders(deliverySystem);
-            Order created = deliverySystem.getOrder(newOrderId);
-            System.out.println("=+= Order #" + newOrderId + " placed! Total: $" + created.calculateTotalCost());
-        } catch (Exception e) {
-            Debug.error("Issues Placing Order");
-        }
+        int newOrderId = deliverySystem.getAllOrders().size() - 1;
+        deliverySystem.addOrder(newOrderId, customer.getUsername(), itemNames, itemCosts);
+        fileManager.saveOrders();
+        System.out.println("=+= Order #" + newOrderId + " placed successfully!");
     }
 
     private void UIViewCustomerOrders(Customer customer) {
-        System.out.println("=== Your Order History ===");
-        ArrayList<Order> orders = deliverySystem.getOrdersByCustomer(customer.getUsername());
+        ArrayList<Order> orders = deliverySystem.getCustomerHistory(customer.getUsername());
         if (orders.isEmpty()) {
-            System.out.println("=!= You have no orders yet.");
+            System.out.println("=== You have no orders yet.");
             return;
         }
+        System.out.println("=v= Your Orders ===");
         for (Order o : orders) {
-            printOrderDetails(o);
+            o.printOrder();
         }
     }
 
     private void UIRateDriver(Customer customer) {
-        System.out.println("=== Rate a Driver ===");
-        ArrayList<Order> orders = deliverySystem.getOrdersByCustomer(customer.getUsername());
-        ArrayList<Order> rateable = new ArrayList<>();
-
+        // First Create a list of orders and one of ones we can rate.
+        ArrayList<Order> orders = deliverySystem.getCustomerHistory(customer.getUsername());
+        List<Order> rateableOrders = new ArrayList<>();
+        // Go though all our orders and grab the ones where the rating is Delivered, with a driver and not already rated 
         for (Order o : orders) {
-            if (o.getStatus().equals("Delivered") && !o.getDriver().equals("None")) {
-                rateable.add(o);
-                printOrderDetails(o);
+            if (o.getStatus().equals("Delivered") && !o.getDriver().equals("None") && o.getRating() <= 0.0) {
+                rateableOrders.add(o);
             }
         }
-
-        if (rateable.isEmpty()) {
-            System.out.println("=!= You have no delivered orders eligible for rating.");
+        // Print if there is no orders
+        if (rateableOrders.isEmpty()) {
+            System.out.println("=!= You have no unrated delivered orders.");
             return;
         }
-
-        try {
-            System.out.println("> Enter the Order ID to rate:");
-            int orderId = Integer.parseInt(scnr.nextLine());
-
-            Order target = null;
-            for (Order o : rateable) {
-                if (o.getOrderId() == orderId) {
-                    target = o;
-                    break;
-                }
-            }
-
-            if (target == null) {
-                System.out.println("=!= Order ID not found in your delivered orders.");
+        // Print all ratable orders
+        System.out.println("=== Delivered Orders Ready to Rate ===");
+        for (Order o : rateableOrders) {
+            o.printOrder();
+        }
+        // Enter Order ID
+        System.out.print("> Enter Order ID to rate: ");
+        int orderId = Integer.parseInt(scnr.nextLine());
+        // Now we grab the order with the right id
+        Order targetOrder = null;
+        for (Order o : rateableOrders) {
+            if (o.getOrderId() == orderId) {
+                targetOrder = o;
+                break;
+            } else {
+                System.out.println("=!= No Matching Order");
                 return;
             }
-
-            System.out.println("> Enter rating (1.0 to 5.0) for driver " + target.getDriver() + ":");
-            double rating = Double.parseDouble(scnr.nextLine());
-            if (rating < 1.0 || rating > 5.0) {
-                System.out.println("=!= Rating must be between 1.0 and 5.0.");
-                return;
-            }
-
-            target.setRating(rating);
-            fileManager.saveOrders(deliverySystem);
-            System.out.println("=+= Rated driver " + target.getDriver() + " " + rating + " stars for Order #" + target.getOrderId() + ".");
-        } catch (Exception e) {
-            Debug.error("Issues Rating Driver");
         }
-    }
-
-    private void UICancelOrder(Customer customer) {
-        System.out.println("=-= Cancel a Pending Order.");
-        ArrayList<Order> orders = deliverySystem.getOrdersByCustomer(customer.getUsername());
-        ArrayList<Order> pending = new ArrayList<>();
-
-        for (Order o : orders) {
-            if (o.getStatus().equals("Pending")) {
-                pending.add(o);
-                printOrderDetails(o);
-            }
-        }
-
-        if (pending.isEmpty()) {
-            System.out.println("=!= You have no Pending orders that can be cancelled.");
+        // Now we ask for the rating from 1-5 stars
+        System.out.print("Enter rating (1 to 5 stars): ");
+        double rating = Double.parseDouble(scnr.nextLine());
+        if (rating < 1.0 || rating > 5.0) {
+            System.out.println("=!= Rating must be between 1.0 and 5.0.");
             return;
         }
+        // Now set the rating for the driver and the order
+        targetOrder.setRating(rating);
+        deliverySystem.getDriver(targetOrder.getDriver()).addRating(rating);
 
-        try {
-            System.out.println("> Enter the Order ID to cancel:");
-            int orderId = Integer.parseInt(scnr.nextLine());
-
-            Order toCancel = null;
-            for (Order o : pending) {
-                if (o.getOrderId() == orderId) {
-                    toCancel = o;
-                    break;
-                }
-            }
-
-            if (toCancel == null) {
-                System.out.println("=!= Order ID not found in your pending orders.");
-                return;
-            }
-
-            toCancel.setStatus("Cancelled");
-            fileManager.saveOrders(deliverySystem);
-            System.out.println("=-= Order #" + toCancel.getOrderId() + " has been cancelled.");
-        } catch (Exception e) {
-            Debug.error("Issues Cancelling Order");
-        }
+        fileManager.saveOrders();
+        System.out.println("=== Rated driver " + targetOrder.getDriver() + " " + rating + " stars.");
     }
-    
+
     // LIST OF ALL GENERIC MENU METHODS
     private void UpdateInfo(User user){
         String originalname = user.getUsername();
@@ -470,24 +444,51 @@ public class UserInterface {
             int choice = Integer.parseInt(scnr.nextLine());
             switch(choice){
                 case 1: 
-                    System.out.println("=!= Updating Username");
-                    System.out.println("> Enter new username:");
-                    user.setUsername(scnr.nextLine());
+                    if (r){
+                        System.out.println("Functionality not Implemented.");
+                    } else {
+                        // CURRENTLY NOT IMPLEMENTED !!!!!!!!!!!!!!!
+                        System.out.println("=!= Updating Username");
+                        System.out.println("> Enter new username:");
+                        String username = scnr.nextLine();
+                        if (username.contains("|")){
+                            System.out.println("=!= Invalid Please Try Again.");
+                            Debug.error("Contained '|'");
+                            break;
+                        }
+                        user.setUsername(username);
+                    }
                     break;
                 case 2:                     
                     System.out.println("=!= Updating Email");
                     System.out.println("> Enter new Email");
-                    user.setEmail(scnr.nextLine());
+                    String email = scnr.nextLine();
+                    if (email.contains("|")){
+                        System.out.println("=!= Invalid Please Try Again.");
+                        Debug.error("Contained '|'");
+                        break;
+                    }
+                    user.setEmail(email);
                     break;
                 case 3:                     
                     System.out.println("=!= Updating Password");
                     System.out.println("> Enter new Password");
-                    user.setPassword(scnr.nextLine());
+                    String password = scnr.nextLine();
+                    if (password.contains("|")){
+                        System.out.println("=!= Invalid Please Try Again.");
+                        Debug.error("Contained '|'");
+                        break;
+                    }
+                    user.setPassword(password);
                     break;
                 case 4: 
-                    fileManager.saveCredentials(user, originalname);
-                    r = false;
-                    break;
+                    if (fileManager.saveCredentials(user, originalname)){
+                        return;
+                    } else{
+                        System.out.println("=!= Username taken, Please Try Again.");
+                        user.setUsername(originalname);
+                        break;
+                    }
                 default: System.out.println("=!= Please try again with a valid number.");
             }
         }

@@ -6,12 +6,15 @@ public class FileManager {
     private final String menuFile = "Menu.txt";
     private final String userFile = "UserCredentials.txt";
     private final String orderFile = "Orders.txt"; 
-    private final String ratingsFile = "Ratings.txt"; 
+    private Menu menu;
+    private DeliverySystem deliverySystem;
     
-    public FileManager(){
+    public FileManager(Menu menu, DeliverySystem deliverySystem){
+        this.menu = menu;
+        this.deliverySystem = deliverySystem;
     }
 
-    public void initializeMenu(Menu menu){
+    public void initializeMenu(){
         File file = new File(menuFile);
         if (file.exists()){
             try (BufferedReader reader = new BufferedReader(new FileReader(file))){
@@ -50,7 +53,7 @@ public class FileManager {
                             return new Admin(un, pw, em);
                         }
                         if (rl.equals("Driver")) {
-                            return new Driver(un, pw, em);
+                            return deliverySystem.getDriver(un);
                         }
                         if (rl.equals("Customer")) {
                             return new Customer(un, pw, em);
@@ -67,9 +70,34 @@ public class FileManager {
         return null;
     }
 
-    public void initalizeDeliverySystem(DeliverySystem deliverySystem){
-        // Below is to create orders and add them to the delivery system
-        File file = new File(orderFile);
+    public void initalizeDeliverySystem(){
+        // DRIVERS INITALIZED FIRST
+        // Below is to create drivers and add them to the delivery system.
+        File file = new File(userFile);
+        if (file.exists()){
+            try (BufferedReader reader = new BufferedReader(new FileReader(file))){
+                String line;
+                // For every line in the users section
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split("\\|");
+                    String un = parts[0];
+                    String pw = parts[1];
+                    String em = parts[2];
+                    String rl = parts[3];
+                    // If they are a driver, load it
+                    if (rl.equals("Driver")) {
+                        deliverySystem.addDriver(new Driver(un, pw, em));
+                    }
+                }
+            } catch (IOException e) {
+                Debug.error("UserCredentials.txt BORK " + e.getMessage());
+            }
+        } else {
+            Debug.error("No credentials file ");
+        }
+        // ORDERS INITALIZED SECOND
+        // Below is to create orders and add them to the delivery system alongside ratings
+        file = new File(orderFile);
         if (file.exists()){
             try (BufferedReader reader = new BufferedReader(new FileReader(file))){
                 String line;
@@ -90,8 +118,19 @@ public class FileManager {
                     }
                     // Add order based on it
                     deliverySystem.addOrder(Integer.parseInt(item[0]), item[1], item[2], item[3], Double.parseDouble(item[4]), itemName, itemCost);
+                    
+                    // First we need to get their availability and set it, so if they are enroute.
+                    if ( !item[2].equals("None") && item[3].equals("Enroute")) {
+                        deliverySystem.getDriver(item[2]).setAvailability(false);
+                    }
+                    // Next We have to add all the ratings to the drivers
+                    if ( !item[2].equals("None") && !item[3].equals("Enroute") && Double.parseDouble(item[4]) > 0.0 ){
+                        deliverySystem.getDriver(item[2]).addRating(Double.parseDouble(item[4]));
+                    }
+                    // Finally sort and load all ready drivers.
+                    deliverySystem.initalize();
                 }
-                Debug.info("Orders loaded ");
+                Debug.info("Orders and Drivers loaded ");
 
             } catch (IOException e) {
                 Debug.error("Orders.txt BORK " + e.getMessage());
@@ -99,10 +138,9 @@ public class FileManager {
         } else {
             Debug.error("No orders file ");
         }
-        return;
     }
 
-    public void saveMenu(Menu menu){
+    public void saveMenu(){
         // Create a hashmap of all current menu items from the getter
         HashMap<String, MenuItem> currentMenu = menu.getAllMenuItems();
         File file = new File(menuFile);
@@ -128,7 +166,7 @@ public class FileManager {
         return;
     }
 
-    public void saveCredentials(User user, String originalUsername){
+    public boolean saveCredentials(User user, String originalUsername){
         File file = new File(userFile);
         if (file.exists()){
             List<String> updatedLines = new ArrayList<>();
@@ -136,9 +174,15 @@ public class FileManager {
             try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+
                     // For each line, split it into parts. If the section for username matches
                     // Update it and add it to the arraylist, if not, just add the original line to the array list
                     String[] parts = line.split("\\|");
+                    // If there is already a username same as the changed one, stop and return
+                    if (!parts[0].equals(originalUsername) && parts[0].equals(user.getUsername())){
+                        return false;
+                    }
+
                     if (parts.length >= 4 && parts[0].equals(originalUsername)) {
                         String updatedLine = user.getUsername() + "|"
                                 + user.getPassword() + "|"
@@ -153,7 +197,7 @@ public class FileManager {
                 }
             } catch (IOException e) {
                 Debug.error("UserCredentials.txt BORK " + e.getMessage());
-                return;
+                return false;
             }
             // Once all the lines are copied, with changes, then write them all back, line by line now with the new name
             try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
@@ -164,14 +208,17 @@ public class FileManager {
                 Debug.info("New Credentials Saved ");
             } catch (IOException e) {
                 Debug.error("UserCredentials.txt BOR somehow " + e.getMessage());
+                return false;
             }
             
         } else {
             Debug.error("No users file ");
+            return false;
         }
+        return true;
     }
 
-    public void saveOrders(DeliverySystem deliverySystem) {
+    public void saveOrders() {
         File file = new File(orderFile);
         if (file.exists()) {
             try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {

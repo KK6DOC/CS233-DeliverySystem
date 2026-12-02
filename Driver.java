@@ -14,8 +14,8 @@ public class Driver extends User {
         this.averageRating = 0.0;
     }
     // Availiability methods
-    public boolean getAvailabiliy(){ return availability; }
-    public void setAvailabiliy(boolean availability){ this.availability = availability; }
+    public boolean getAvailability(){ return availability; }
+    public void setAvailability(boolean availability){ this.availability = availability; }
 
     // Rating methods
     public double getAverageRating(){

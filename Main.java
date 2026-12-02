@@ -10,11 +10,12 @@ public class Main {
         Debug.messages = false;
 
         // 1:
-        FileManager fileManager= new FileManager();
+        Menu menu = new Menu();
+        DeliverySystem deliverySystem = new DeliverySystem();
+        FileManager fileManager= new FileManager(menu, deliverySystem);
 
         // 2:
-        Menu menu = new Menu();
-        fileManager.initializeMenu(menu);
+        fileManager.initializeMenu();
         if (menu.getMenuItem("Burgor") != null) {
             Debug.info("Generic Menu Item Present");
         } else {
@@ -22,8 +23,7 @@ public class Main {
         }
 
         // 3: 
-        DeliverySystem deliverySystem = new DeliverySystem();
-        fileManager.initalizeDeliverySystem(deliverySystem);
+        fileManager.initalizeDeliverySystem();
         if (deliverySystem.getOrder(0).getCustomer().equals("James")){
             Debug.info("Generic Order Item Present");
         } else {
