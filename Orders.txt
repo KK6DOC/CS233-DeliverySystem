@@ -1,3 +1,4 @@
 0|Customer|Driver|Delivered|4.0|Burgor|12.99|Fries|5.99|Apple|2.99|Soda|4.99
 1|Customer2|Driver|Delivered|5.0|Fries|5.99|Animal Fries|5.99|Burgor|8.99
 2|Customer2|Driver|Enroute|0.0|Muffins|6.99|Muffins|6.99|Muffins|6.99|Muffins|6.99|Muffins|6.99
+3|Customer3|Driver2|Delivered|4.0|FunDip|3.99|Burgor|8.99|Fries|5.99
