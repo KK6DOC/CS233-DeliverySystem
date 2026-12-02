@@ -12,13 +12,13 @@ public class DeliverySystem {
         this.readyDriverNames = new Stack<>();
         this.allOrders = new ArrayList<>();
     }
-    // Add order for new orders, presets driver to none, and status to pending
     public void addOrder(int orderNum, String customer, ArrayList<String> foodNames, ArrayList<Double> foodCost){
+        // Add order for new orders, presets driver to none, and status to pending
         allOrders.add(new Order(orderNum, customer, foodNames, foodCost));
         ordersQueue.add(new Order(orderNum, customer, foodNames, foodCost));
     }
-    // Add order with driver and status preset.
     public void addOrder(int orderNum, String customer, String driverName, String status, double rating, ArrayList<String> foodNames, ArrayList<Double> foodCost) {
+        // Add order with driver and status already defined
         // Create new Order Object based on arguments
         Order order = new Order(orderNum, customer, driverName, status, rating, foodNames, foodCost);
         // Add the order to our list, if the order is Pending, add it to the queue.
@@ -27,8 +27,8 @@ public class DeliverySystem {
             ordersQueue.add(order);
         }
     }
-    // Returns order based on ordernumber.
     public Order getOrder(int orderNumber){
+        // Returns order based on ordernumber.
         if (orderNumber > allOrders.size()-1){
             return null;    
         } else {
@@ -40,12 +40,12 @@ public class DeliverySystem {
     public void addDriver(Driver driver){
 
     }
-    // Returns all Orders
     public ArrayList<Order> getAllOrders() {
+        // Returns all Orders
         return allOrders;
     }
-    // Goes through allOrders and returns those that match customer username
     public ArrayList<Order> getOrdersByCustomer(String customerUsername) {
+        // Goes through allOrders and returns those that match customer username as an array
         ArrayList<Order> customerOrders = new ArrayList<>();
         for (Order o : allOrders) {
             if (o.getCustomer().equals(customerUsername)) {
@@ -63,7 +63,7 @@ public class DeliverySystem {
         }
         return null;
     }
-    // Gets list of driver history based on delivery status
+    // Goes through allOrders and returns those that match driver and are delivered as an array
     public ArrayList<Order> getDriverHistory(String driverUsername) {
         ArrayList<Order> history = new ArrayList<>();
         for (Order o : allOrders) {

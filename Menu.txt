@@ -1,5 +1,5 @@
-Muffins|6.99|Blueberry Muffins
-Fries|5.99|A very small ammount of fries, like 2
-Animal Fries|5.99|Animal Shaped Fries
-FunDip|3.99|Description for FunDip
-Burgor|6.99|Basic Burgor
+Muffins|6.99|Basic gluten free blueberry muffins
+Fries|5.99|A very small ammount of fries, like 2 in a massive paper box
+Animal Fries|5.99|Animal Shaped Fries, everyone loves these
+FunDip|3.99|Flavored and colored sugar
+Burgor|8.99|Basic Burgor for your hunger

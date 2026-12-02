@@ -3,10 +3,10 @@ import java.util.*;
 
 public class FileManager {
     // Here we set the file destinations
-    private String menuFile = "Menu.txt";
-    private String userFile = "UserCredentials.txt";
-    private String orderFile = "Orders.txt"; 
-    private String ratingsFile = "Ratings.txt"; 
+    private final String menuFile = "Menu.txt";
+    private final String userFile = "UserCredentials.txt";
+    private final String orderFile = "Orders.txt"; 
+    private final String ratingsFile = "Ratings.txt"; 
     
     public FileManager(){
     }

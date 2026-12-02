@@ -15,11 +15,6 @@ public abstract class User {
         return this.username.equals(inputUsername) && this.password.equals(inputPassword);
     }
 
-    public void logout() {
-        // TODO: Create a functionoing logout method.
-        System.out.println("Logged Out");
-    }
-
     public String getUsername() { return username; }
     public String getPassword() { return password; }
     public String getEmail() { return email; }

@@ -21,24 +21,25 @@ public class UserInterface {
 
     private void LoginInterface(){
         System.out.println("=v= Please enter your credentials below. ");
+        boolean r = true;
 
-        System.out.println("> Username: ");
-        String username = scnr.nextLine();
-        System.out.println("> Password: ");
-        String password = scnr.nextLine();
+        while (r == true) {
+            System.out.println("> Username: ");
+            String username = scnr.nextLine();
+            System.out.println("> Password: ");
+            String password = scnr.nextLine();
 
-        User user = fileManager.loginChecker(username, password);
-        if (user != null) {
-            switch (user.role){
-                case "Admin" : AdminInterface(user);
-                break;
-                case "Driver" : DriverInterface(user);
-                break;
-                case "Customer" : CustomerInterface(user);
-                break;
-                case null : ;
-                break;
-                default : ;
+            User user = fileManager.loginChecker(username, password);
+            if (user != null) {
+                switch (user.role){
+                    case "Admin" : AdminInterface(user);
+                    break;
+                    case "Driver" : DriverInterface(user);
+                    break;
+                    case "Customer" : CustomerInterface(user);
+                    break;
+                    default : System.out.println("=!= Reopen Program to Try Again.");
+                }
             }
         }
     }
@@ -47,7 +48,6 @@ public class UserInterface {
     private void AdminInterface(User admin){
         System.out.println("=v= Welcome " + admin.getUsername() + ", what would you like to do: ");
         boolean r = true;
-        
         
         while (r == true) {
             System.out.println("1. Update/Change Menu. ");
@@ -313,7 +313,7 @@ public class UserInterface {
     }
     
     private void UIPlaceOrder(Customer customer) {
-        System.out.println("=+= Placing New Order.");
+        System.out.println("=+= Placing New Order");
         menu.viewMenuItems();
 
         ArrayList<String> selectedNames = new ArrayList<>();
@@ -493,15 +493,7 @@ public class UserInterface {
         }
     }
 
-    private void printOrderDetails(Order o) {
-        System.out.println(
-            "Order #" + o.getOrderId() +
-            " | Customer: " + o.getCustomer() +
-            " | Driver: " + o.getDriver() +
-            " | Status: " + o.getStatus() +
-            " | Items: " + o.getItems() +
-            " | Total: $" + o.calculateTotalCost() +
-            " | Rating: " + o.getRating()
-        );
+    private void printOrderDetails(Order order) {
+        order.printOrder();
     }
 }

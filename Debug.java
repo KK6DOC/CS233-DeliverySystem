@@ -1,7 +1,7 @@
 public class Debug {
     
     // Change to see debug messages.
-    public static boolean messages = false;
+    public static boolean messages = true;
 
     public static void info(String message) {
         // Prints a info message.

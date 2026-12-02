@@ -45,10 +45,25 @@ public class Order {
     public void setRating(Double rating) { this.rating = rating; }
     
     public double calculateTotalCost() {
+        // Calculates the total cost based on the sum of the array food cost
         double total = 0.0;
         for (double cost : foodCost) {
-            total += cost;
+            total = total + cost;
         }
         return total;
     }
+    public void printOrder(){
+        // Fully Prints out the order with information
+        System.out.println(
+            "Order #" + getOrderId() +
+            "|Customer: " + getCustomer() +
+            "|Driver: " + getDriver() +
+            "|Status: " + getStatus() +
+            "|Items: " + getItems() +
+            "|Total: " + calculateTotalCost() +
+            "|Rating: " + getRating()
+        );
+    }
+
+
 }

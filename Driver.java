@@ -2,12 +2,10 @@ import java.util.*;
 
 public class Driver extends User {
 
-    // Data of the loaded driver
     private boolean availability;
     private LinkedList<Double> ratings;
     private double averageRating;
 
-    // Creates driver object and initialized data
     public Driver(String username, String password, String email) {
         super(username, password, email);
         this.role = "Driver";
