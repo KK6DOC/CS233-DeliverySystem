@@ -24,6 +24,7 @@ public class DesktopFlowTest {
                 try {
                     runFlow(app, system);
                     floatCartFlow(app, system);
+                    featureFlow(app, system);
                 } catch (Throwable ex) {
                     failure[0] = ex;
                 } finally {
@@ -123,6 +124,59 @@ public class DesktopFlowTest {
         check(system.getMyOrders().stream().anyMatch(order -> order.getItems().size() == 100
                 && NumberUtil.formatMoney(order.calculateTotalCost()).equals("9999.00")),
                 "Checkout keeps the total shown in the cart");
+    }
+
+    // Checks menu search and sort, reordering, the driver's delivery count, and the admin report page.
+    private static void featureFlow(DeliveryApp app, DeliverySystem system) throws Exception {
+        button(app, "Log out").doClick();
+        signIn(app, "customer", "customer123");
+        field(app, "menuSearch").setText("burger");
+        button(app, "Search").doClick();
+        check(addButtons(app) == 1, "Searching the desktop menu shows only matching food");
+        check(button(app, "Clear").isEnabled(), "An active search can be cleared");
+        button(app, "Clear").doClick();
+        check(addButtons(app) == 4, "Clearing the search shows the whole menu again");
+        JComboBox<?> sort = null;
+        for (Component component : components(app.getContentPane())) {
+            if (component instanceof JComboBox<?> box && "menuSort".equals(box.getName())) {
+                sort = box;
+            }
+        }
+        check(sort != null, "The customer menu has a sort choice");
+        sort.setSelectedIndex(1);
+        button(app, "+ Add to order").doClick();
+        button(app, "Place order").doClick();
+        check(system.getMyOrders().stream().anyMatch(order -> order.getItems().size() == 1
+                && order.getItems().get(0).getName().equals("Drink")), "Price sort puts the cheapest food first");
+        int before = system.getMyOrders().size();
+        check(!button(app, "Order again").isEnabled(), "Order again needs a selected order");
+        table(app).setRowSelectionInterval(0, 0);
+        check(button(app, "Order again").isEnabled(), "Selecting an order enables Order again");
+        button(app, "Order again").doClick();
+        check(system.getMyOrders().size() == before + 1, "Order again places a new order");
+        button(app, "Log out").doClick();
+        signIn(app, "driver1", "driver123");
+        button(app, "My ratings").doClick();
+        check(components(app.getContentPane()).stream().anyMatch(component -> component instanceof javax.swing.JLabel label
+                && label.getText().startsWith("Deliveries completed: 1")), "Drivers see their completed delivery count");
+        button(app, "Log out").doClick();
+        signIn(app, "admin", "admin123");
+        button(app, "Reports").doClick();
+        check(components(app.getContentPane()).stream().anyMatch(component -> component instanceof javax.swing.JLabel label
+                && label.getText().equals("Revenue (delivered)")), "Admins can open the sales report");
+        check(components(app.getContentPane()).stream().filter(component -> component instanceof JTable).count() == 3,
+                "The report page shows item, status, and driver tables");
+    }
+
+    // Counts the food cards currently shown on the customer menu.
+    private static int addButtons(DeliveryApp app) {
+        int count = 0;
+        for (Component component : components(app.getContentPane())) {
+            if (component instanceof JButton button && button.getText().equals("+ Add to order")) {
+                count++;
+            }
+        }
+        return count;
     }
 
     // Signs in through the actual login button handler.

@@ -24,6 +24,7 @@ public class UiPreview {
                     system.login("driver1", "driver123");
                     system.startDelivery(1);
                     app.writePreview(output.resolve("driver.png"), "Deliveries");
+                    app.writePreview(output.resolve("driver-ratings.png"), "My ratings");
                     system.completeDelivery(1);
                     system.logout();
                     system.login("customer", "customer123");
@@ -32,6 +33,7 @@ public class UiPreview {
                     system.logout();
                     system.login("admin", "admin123");
                     app.writePreview(output.resolve("admin.png"), "All orders");
+                    app.writePreview(output.resolve("admin-reports.png"), "Reports");
                     app.writePreview(output.resolve("admin-activity.png"), "Activity");
                 } catch (Exception ex) {
                     failure[0] = ex;
@@ -42,7 +44,7 @@ public class UiPreview {
             if (failure[0] != null) {
                 throw failure[0];
             }
-            System.out.println("Rendered login, customer, driver, admin, and activity screens in " + output + ".");
+            System.out.println("Rendered login, customer, driver, admin, report, and activity screens in " + output + ".");
         } finally {
             try (var paths = Files.walk(temporary)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {

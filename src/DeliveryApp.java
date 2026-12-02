@@ -31,6 +31,13 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.UIManager;
 import javax.swing.table.DefaultTableModel;
 
+/**
+ * The Swing desktop interface. Each role gets a sidebar with its own pages, and
+ * every button calls the shared {@link DeliverySystem}, so the desktop app and
+ * the terminal app always follow the same rules. Screens are rebuilt from the
+ * system's current data each time a page is opened, which keeps the display in
+ * step with the saved files.
+ */
 public final class DeliveryApp extends JFrame {
     private static final long serialVersionUID = 1L;
     private static final Color GREEN = new Color(27, 68, 58);
@@ -42,6 +49,8 @@ public final class DeliveryApp extends JFrame {
     private final transient DeliverySystem system;
     private final LinkedHashMap<String, Integer> cart = new LinkedHashMap<>();
     private String notice = "";
+    private String menuSearch = "";
+    private boolean menuByPrice;
 
     @FunctionalInterface
     private interface Action {
@@ -163,7 +172,7 @@ public final class DeliveryApp extends JFrame {
         sidebar.add(Box.createVerticalStrut(12));
         sidebar.add(label(user.getRole() + " dashboard", 13, false, new Color(190, 212, 197)));
         sidebar.add(Box.createVerticalStrut(40));
-        String[] sections = user instanceof Admin ? new String[]{"All orders", "Menu", "Drivers", "Accounts", "Activity"}
+        String[] sections = user instanceof Admin ? new String[]{"All orders", "Menu", "Drivers", "Reports", "Accounts", "Activity"}
                 : user instanceof Customer ? new String[]{"Menu", "My orders", "Activity"}
                 : new String[]{"Deliveries", "My ratings", "Activity"};
         for (String section : sections) {
@@ -187,6 +196,8 @@ public final class DeliveryApp extends JFrame {
             system.logout();
             cart.clear();
             notice = "";
+            menuSearch = "";
+            menuByPrice = false;
             showLogin();
         }));
         sidebar.add(logout);
@@ -228,6 +239,8 @@ public final class DeliveryApp extends JFrame {
             content = driversPage();
         } else if (selected.equals("Accounts")) {
             content = accountsPage();
+        } else if (selected.equals("Reports")) {
+            content = reportsPage();
         } else if (selected.equals("My ratings")) {
             content = ratingsPage();
         } else {
@@ -248,19 +261,28 @@ public final class DeliveryApp extends JFrame {
             case "Deliveries" -> "Start an assigned order, then mark it delivered when it arrives.";
             case "Drivers" -> "See who's available and how customers rated their deliveries.";
             case "Accounts" -> "Add a driver, customer, or another admin.";
+            case "Reports" -> "Revenue, best sellers, and deliveries, calculated from every saved order.";
             case "My ratings" -> "Your average uses your ten most recent customer ratings.";
             case "Activity" -> "Actual requests and file saves. Select a row to see its full details.";
             default -> "Orders are assigned as drivers become available.";
         };
     }
 
-    // Shows food cards next to the customer's cart.
+    // Shows food cards next to the customer's cart, with search and sort controls above them.
     private JPanel customerMenu() {
         JPanel page = new JPanel(new BorderLayout(18, 0));
         page.setOpaque(false);
+        ArrayList<MenuItem> items = menuByPrice ? system.getMenuItemsByPrice() : system.getMenuItems();
+        if (!menuSearch.isEmpty()) {
+            java.util.HashSet<String> matches = new java.util.HashSet<>();
+            for (MenuItem match : system.searchMenu(menuSearch)) {
+                matches.add(match.getName());
+            }
+            items.removeIf(item -> !matches.contains(item.getName()));
+        }
         JPanel cards = new JPanel(new GridLayout(0, 2, 14, 14));
         cards.setBackground(BACKGROUND);
-        for (MenuItem item : system.getMenuItems()) {
+        for (MenuItem item : items) {
             JPanel card = card(20);
             card.setBorder(BorderFactory.createEmptyBorder(22, 20, 22, 20));
             JLabel initial = label(item.getName().substring(0, 1).toUpperCase(java.util.Locale.ROOT), 36, true, GREEN);
@@ -285,14 +307,55 @@ public final class DeliveryApp extends JFrame {
         }
         JPanel aligned = new JPanel(new BorderLayout());
         aligned.setOpaque(false);
-        if (system.getMenuItems().isEmpty()) {
-            aligned.add(label("The menu is empty. Check back soon.", 16, false, MUTED), BorderLayout.NORTH);
+        if (items.isEmpty()) {
+            aligned.add(label(menuSearch.isEmpty() ? "The menu is empty. Check back soon."
+                    : "No food matches \"" + menuSearch + "\".", 16, false, MUTED), BorderLayout.NORTH);
         } else {
             aligned.add(cards, BorderLayout.NORTH);
         }
-        page.add(scroll(aligned), BorderLayout.CENTER);
+        JPanel left = new JPanel(new BorderLayout(0, 12));
+        left.setOpaque(false);
+        left.add(menuToolbar(), BorderLayout.NORTH);
+        left.add(scroll(aligned), BorderLayout.CENTER);
+        page.add(left, BorderLayout.CENTER);
         page.add(cartPanel(), BorderLayout.EAST);
         return page;
+    }
+
+    // Builds the search box and sort choice shown above the customer's menu.
+    private JPanel menuToolbar() {
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        bar.setOpaque(false);
+        JTextField search = field();
+        search.setName("menuSearch");
+        search.setText(menuSearch);
+        search.setPreferredSize(new Dimension(200, 38));
+        search.getAccessibleContext().setAccessibleName("Search the menu");
+        JButton find = button("Search", GREEN, Color.WHITE);
+        find.addActionListener(event -> {
+            menuSearch = search.getText().trim();
+            showDashboard("Menu");
+        });
+        search.addActionListener(event -> find.doClick());
+        JButton clear = button("Clear", Color.WHITE, GREEN);
+        clear.setEnabled(!menuSearch.isEmpty());
+        clear.addActionListener(event -> {
+            menuSearch = "";
+            showDashboard("Menu");
+        });
+        JComboBox<String> sort = new JComboBox<>(new String[]{"Sort by name", "Sort by price"});
+        sort.setName("menuSort");
+        sort.setFont(font(13, false));
+        sort.setSelectedIndex(menuByPrice ? 1 : 0);
+        sort.addActionListener(event -> {
+            menuByPrice = sort.getSelectedIndex() == 1;
+            showDashboard("Menu");
+        });
+        bar.add(search);
+        bar.add(find);
+        bar.add(clear);
+        bar.add(sort);
+        return bar;
     }
 
     // Shows quantities, the total, and the checkout controls.
@@ -502,12 +565,15 @@ public final class DeliveryApp extends JFrame {
             JPanel actions = actions();
             JButton first = button(driver ? "Start delivery" : "Rate delivery", GREEN, Color.WHITE);
             JButton second = button(driver ? "Mark delivered" : "Cancel order", Color.WHITE, GREEN);
+            JButton again = button("Order again", Color.WHITE, GREEN);
             first.setEnabled(false);
             second.setEnabled(false);
+            again.setEnabled(false);
             table.getSelectionModel().addListSelectionListener(event -> {
                 int row = table.getSelectedRow();
                 first.setEnabled(false);
                 second.setEnabled(false);
+                again.setEnabled(row >= 0);
                 if (row >= 0) {
                     Order order = orders.get(table.convertRowIndexToModel(row));
                     first.setEnabled(driver ? order.getStatus() == Order.Status.ACCEPTED
@@ -550,8 +616,17 @@ public final class DeliveryApp extends JFrame {
                 }
                 showDashboard(section);
             }));
+            again.addActionListener(event -> attempt(() -> {
+                Order repeated = system.reorder(orders.get(selectedRow(table)).getOrderId());
+                notice = "Order #" + repeated.getOrderId() + " placed again. Total: $"
+                        + NumberUtil.formatMoney(repeated.calculateTotalCost());
+                showDashboard(section);
+            }));
             actions.add(first);
             actions.add(second);
+            if (!driver) {
+                actions.add(again);
+            }
             bottom.add(actions);
             bottom.add(Box.createVerticalStrut(10));
             bottom.add(label(driver ? "Select an order to see its available actions."
@@ -565,7 +640,8 @@ public final class DeliveryApp extends JFrame {
             javax.swing.JTextArea text = new javax.swing.JTextArea("Order #" + order.getOrderId()
                     + "\nCustomer: " + order.getCustomer() + "\nItems: " + itemNames(order.getItems())
                     + "\nTotal: $" + NumberUtil.formatMoney(order.calculateTotalCost()) + "\nStatus: " + order.getStatus()
-                    + "\nDriver: " + (order.getDriver().isEmpty() ? "Waiting for a driver" : order.getDriver())
+                    + "\nDriver: " + (order.getDriver().isEmpty() ? "Waiting for a driver, #"
+                            + system.getQueuePosition(order.getOrderId()) + " in line" : order.getDriver())
                     + "\nRating: " + (order.getRating() == 0 ? "Not rated" : order.getRating() + "/5"), 8, 38);
             text.setEditable(false);
             text.setLineWrap(true);
@@ -633,9 +709,61 @@ public final class DeliveryApp extends JFrame {
         page.add(Box.createVerticalStrut(12));
         page.add(label(driver.getRatings().toString(), 18, false, TEXT));
         page.add(Box.createVerticalStrut(24));
+        page.add(label("Deliveries completed: " + system.getCompletedDeliveries(), 15, true, TEXT));
+        page.add(Box.createVerticalStrut(12));
         page.add(label(driver.getAvailability() ? "You're available for a new order." : "You're currently on a delivery.",
                 14, false, MUTED));
         return page;
+    }
+
+    // Shows the admin's sales summary: headline numbers on cards and the details in three tables.
+    private JPanel reportsPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 16));
+        page.setOpaque(false);
+        SalesReport report;
+        try {
+            report = system.getSalesReport();
+        } catch (IOException ex) {
+            page.add(label("Could not build the report: " + ex.getMessage(), 14, false, MUTED), BorderLayout.NORTH);
+            return page;
+        }
+        JPanel cards = new JPanel(new GridLayout(1, 4, 14, 0));
+        cards.setOpaque(false);
+        String[] labels = {"Revenue (delivered)", "Average order", "Best seller", "Average rating"};
+        String[] values = {"$" + NumberUtil.formatMoney(report.getRevenue()),
+                "$" + NumberUtil.formatMoney(report.getAverageOrderValue()),
+                report.getBestSeller().isEmpty() ? "-" : report.getBestSeller(),
+                report.getRatedOrders() == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.2f / 5", report.getAverageRating())};
+        for (int i = 0; i < labels.length; i++) {
+            JPanel card = card(16);
+            card.add(label(labels[i], 12, false, MUTED));
+            card.add(Box.createVerticalStrut(8));
+            card.add(label(values[i], 22, true, GREEN));
+            cards.add(card);
+        }
+        page.add(cards, BorderLayout.NORTH);
+        JPanel tables = new JPanel(new GridLayout(1, 3, 14, 0));
+        tables.setOpaque(false);
+        tables.add(scroll(table(rows(report.getItemsSold()), new String[]{"Item sold", "Quantity"})));
+        LinkedHashMap<String, Integer> statuses = new LinkedHashMap<>();
+        for (Order.Status status : report.getStatusCounts().keySet()) {
+            statuses.put(status.toString().toLowerCase(java.util.Locale.ROOT).replace('_', ' '), report.getCount(status));
+        }
+        statuses.put("waiting for a driver", system.getWaitingCount());
+        tables.add(scroll(table(rows(statuses), new String[]{"Order status", "Orders"})));
+        tables.add(scroll(table(rows(report.getDeliveriesByDriver()), new String[]{"Driver", "Deliveries"})));
+        page.add(tables, BorderLayout.CENTER);
+        return page;
+    }
+
+    // Turns a name-to-count map into table rows, keeping the map's order.
+    private String[][] rows(java.util.Map<String, Integer> counts) {
+        String[][] rows = new String[counts.size()][2];
+        int i = 0;
+        for (java.util.Map.Entry<String, Integer> entry : counts.entrySet()) {
+            rows[i++] = new String[]{entry.getKey(), String.valueOf(entry.getValue())};
+        }
+        return rows;
     }
 
     // Opens account creation from the admin dashboard.

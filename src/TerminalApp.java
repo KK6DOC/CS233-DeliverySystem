@@ -4,6 +4,12 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
 
+/**
+ * The text-based interface, started with {@code --cli}. It reads one line at a
+ * time, shows each role its own numbered options, and sends every action to the
+ * same {@link DeliverySystem} used by the desktop app, so both interfaces follow
+ * the same rules.
+ */
 public class TerminalApp {
     private final DeliverySystem system;
     private final Scanner input = new Scanner(System.in);
@@ -77,8 +83,22 @@ public class TerminalApp {
                 }
             }
             case "8" -> changeProfile();
+            case "10" -> showReport(system.getSalesReport());
             default -> System.out.println("Choose one of the listed options.");
         }
+    }
+
+    // Prints the admin's sales report.
+    private void showReport(SalesReport report) {
+        System.out.println("\nSales report");
+        System.out.printf("Orders placed: %d | Waiting for a driver: %d%n", report.getTotalOrders(), system.getWaitingCount());
+        System.out.println("Revenue from delivered orders: $" + NumberUtil.formatMoney(report.getRevenue())
+                + " | Average delivered order: $" + NumberUtil.formatMoney(report.getAverageOrderValue()));
+        System.out.println("Average customer rating: " + (report.getRatedOrders() == 0 ? "no ratings yet"
+                : String.format(java.util.Locale.ROOT, "%.2f / 5 from %d ratings", report.getAverageRating(), report.getRatedOrders())));
+        System.out.println("Orders by status: " + report.getStatusCounts());
+        System.out.println("Items sold (best first): " + (report.getItemsSold().isEmpty() ? "none yet" : report.getItemsSold()));
+        System.out.println("Deliveries by driver: " + (report.getDeliveriesByDriver().isEmpty() ? "none yet" : report.getDeliveriesByDriver()));
     }
 
     // Handles ordering, order history, and customer ratings.
@@ -105,6 +125,19 @@ public class TerminalApp {
                 System.out.println("Order cancelled.");
             }
             case "6" -> changeProfile();
+            case "7" -> {
+                List<MenuItem> matches = system.searchMenu(read("Search for: "));
+                if (matches.isEmpty()) {
+                    System.out.println("No menu items match that search.");
+                }
+                for (MenuItem item : matches) {
+                    System.out.println(item.getName() + " - $" + NumberUtil.formatMoney(item.getPrice()));
+                }
+            }
+            case "8" -> {
+                Order order = system.reorder(number("Order number to repeat: "));
+                System.out.println("Order #" + order.getOrderId() + " placed. Total: $" + NumberUtil.formatMoney(order.calculateTotalCost()));
+            }
             default -> System.out.println("Choose one of the listed options.");
         }
     }
@@ -117,7 +150,8 @@ public class TerminalApp {
             case "3" -> system.completeDelivery(number("Order number: "));
             case "4" -> {
                 Driver driver = (Driver) system.getCurrentUser();
-                System.out.printf("Average: %.2f | Last ratings: %s%n", driver.getAverageRating(), driver.getRatings());
+                System.out.printf("Average: %.2f | Deliveries completed: %d | Last ratings: %s%n",
+                        driver.getAverageRating(), system.getCompletedDeliveries(), driver.getRatings());
             }
             case "5" -> changeProfile();
             default -> System.out.println("Choose one of the listed options.");
@@ -145,8 +179,12 @@ public class TerminalApp {
                 }
                 items.append(item.getName());
             }
+            String status = order.getStatus().toString();
+            if (order.getStatus() == Order.Status.PLACED && !(system.getCurrentUser() instanceof Driver)) {
+                status += " (#" + system.getQueuePosition(order.getOrderId()) + " in line)";
+            }
             System.out.printf("#%d | %s | %s | %s | $%s | driver: %s | rating: %s%n",
-                    order.getOrderId(), order.getCustomer(), items, order.getStatus(), NumberUtil.formatMoney(order.calculateTotalCost()),
+                    order.getOrderId(), order.getCustomer(), items, status, NumberUtil.formatMoney(order.calculateTotalCost()),
                     order.getDriver().isEmpty() ? "waiting" : order.getDriver(),
                     order.getRating() == 0 ? "not rated" : order.getRating());
         }

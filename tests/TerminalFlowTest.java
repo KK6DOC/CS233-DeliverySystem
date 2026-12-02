@@ -36,6 +36,20 @@ public class TerminalFlowTest {
                     "1\ncustomer\ncustomer123\n3\n0\n0\n", temporary.resolve("cancel-restart.txt"));
             check(cancellationRestart.contains("CANCELLED"), "A fresh CLI process restores the cancelled order");
 
+            Path featureData = temporary.resolve("feature data");
+            String features = session(launch, featureData, Path.of("."), String.join("\n",
+                    "1", "customer", "customer123", "7", "ink", "2", "Drink", "2", "Fries", "2", "Hamburger",
+                    "8", "1", "3", "0", "1", "admin", "admin123", "10", "0", "0", ""), temporary.resolve("features.txt"));
+            int searchStart = features.indexOf("Search for: ");
+            String searchOutput = features.substring(searchStart, features.indexOf("Choose: ", searchStart));
+            check(searchOutput.contains("Drink - $2.49") && !searchOutput.contains("Fries"),
+                    "The CLI menu search lists only matching food");
+            check(features.contains("Order #4 placed. Total: $2.49"), "The CLI repeats an earlier order");
+            check(features.contains("PLACED (#1 in line)") && features.contains("PLACED (#2 in line)"),
+                    "The CLI order history shows each waiting order's place in line");
+            check(features.contains("Sales report") && features.contains("Orders placed: 4 | Waiting for a driver: 2"),
+                    "The CLI shows the admin sales report");
+
             Path packaged = Files.createDirectories(temporary.resolve("packaged app"));
             Path jar = packaged.resolve("CS233DeliverySystem.jar");
             int result = java.util.spi.ToolProvider.findFirst("jar").orElseThrow().run(System.out, System.err,

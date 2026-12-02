@@ -1,3 +1,8 @@
+/**
+ * An immutable food item with a name and a price. Because a MenuItem can never
+ * change after it is created, orders can safely keep references to the items
+ * that were on the menu at checkout.
+ */
 public final class MenuItem {
     private final String name;
     private final float price;

@@ -1,6 +1,13 @@
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * One customer order. The items are copied into an {@link ArrayList} at checkout
+ * so later menu price changes never change an old order's total. The order's
+ * status follows a fixed path, PLACED, ACCEPTED, IN_PROGRESS, DELIVERED (or
+ * CANCELLED before delivery starts), and each change method checks the current
+ * status first so no step can be skipped or repeated.
+ */
 public class Order {
     public enum Status { PLACED, ACCEPTED, IN_PROGRESS, DELIVERED, CANCELLED }
 

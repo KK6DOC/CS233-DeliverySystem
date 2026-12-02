@@ -1,3 +1,7 @@
+/**
+ * One immutable line from {@code activity.txt}: when something happened, who
+ * did it, and what was requested, read, or saved. Passwords are never logged.
+ */
 public final class ActivityEntry {
     private final String time;
     private final String role;

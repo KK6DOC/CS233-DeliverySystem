@@ -3,3 +3,4 @@ data/
 *.class
 *.tmp
 .DS_Store
+/CS233DeliverySystem.jar

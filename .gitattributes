@@ -6,3 +6,4 @@
 *.excalidraw text eol=lf
 *.png binary
 *.pdf binary
+*.command text eol=lf

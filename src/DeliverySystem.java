@@ -8,6 +8,22 @@ import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Queue;
 
+/**
+ * The controller that both the desktop and terminal interfaces call. It owns
+ * every user, order, and menu item, checks the logged-in user's role before
+ * each action, and asks {@link FileManager} to save each change before the
+ * in-memory state is updated.
+ *
+ * <p>Data structures:
+ * <ul>
+ *   <li>{@link LinkedHashMap} for users and orders, giving constant-time lookups
+ *       by username or order number while keeping insertion order for display;</li>
+ *   <li>a FIFO {@link Queue} ({@link ArrayDeque}) of waiting orders, so the
+ *       customer who has waited longest is served first;</li>
+ *   <li>a {@link PriorityQueue} of available drivers, so the highest-rated
+ *       driver is always at the head and can be taken in O(log n) time.</li>
+ * </ul>
+ */
 public class DeliverySystem implements AutoCloseable {
     private final FileManager files;
     private Menu menu;
@@ -151,7 +167,7 @@ public class DeliverySystem implements AutoCloseable {
         requireRole(Admin.class);
         Menu proposed = copyMenu();
         proposed.addMenuItem(new MenuItem(name, price));
-        files.log("REQUEST", "addMenuItem: " + name + ", $" + price + ".");
+        files.log("REQUEST", "addMenuItem: " + name + ", $" + NumberUtil.formatMoney(price) + ".");
         files.saveMenu(proposed);
         menu = proposed;
     }
@@ -161,7 +177,7 @@ public class DeliverySystem implements AutoCloseable {
         requireRole(Admin.class);
         Menu proposed = copyMenu();
         proposed.updateMenu(new MenuItem(name, price));
-        files.log("REQUEST", "updateMenu: " + name + ", $" + price + ".");
+        files.log("REQUEST", "updateMenu: " + name + ", $" + NumberUtil.formatMoney(price) + ".");
         files.saveMenu(proposed);
         menu = proposed;
     }
@@ -174,6 +190,18 @@ public class DeliverySystem implements AutoCloseable {
         files.log("REQUEST", "removeMenuItem: " + name + ".");
         files.saveMenu(proposed);
         menu = proposed;
+    }
+
+    // Finds menu items whose names contain the keyword.
+    public ArrayList<MenuItem> searchMenu(String keyword) {
+        requireLogin();
+        return menu.search(keyword);
+    }
+
+    // Returns the menu sorted from the cheapest item to the most expensive.
+    public ArrayList<MenuItem> getMenuItemsByPrice() {
+        requireLogin();
+        return menu.getItemsByPrice();
     }
 
     // Makes a working menu copy before saving a change.
@@ -206,6 +234,66 @@ public class DeliverySystem implements AutoCloseable {
         ordersQueue.offer(order);
         giveOrderToDriver();
         return allOrders.get(order.getOrderId()).copy();
+    }
+
+    // Places a new order with the same items as one of the customer's earlier orders.
+    // Current menu prices are used, and the order fails if an item was removed.
+    public Order reorder(int id) throws IOException {
+        requireRole(Customer.class);
+        Order previous = ownedOrder(id, false);
+        ArrayList<String> names = new ArrayList<>();
+        for (MenuItem item : previous.getItems()) {
+            if (!menu.contains(item.getName())) {
+                throw new IllegalArgumentException(item.getName() + " is no longer on the menu.");
+            }
+            names.add(item.getName());
+        }
+        files.log("REQUEST", "reorder: copy items from order #" + id + ".");
+        return placeOrder(names);
+    }
+
+    // Returns a waiting order's place in line (1 = next to be assigned), or 0 if it is not waiting.
+    public int getQueuePosition(int id) {
+        requireLogin();
+        Order order = allOrders.get(id);
+        boolean allowed = order != null && (currentUser instanceof Admin
+                || order.getCustomer().equals(currentUser.getUsername()));
+        if (!allowed) {
+            throw new IllegalArgumentException("That order does not belong to your account.");
+        }
+        int position = 1;
+        for (Order waiting : ordersQueue) {
+            if (waiting.getOrderId() == id) {
+                return position;
+            }
+            position++;
+        }
+        return 0;
+    }
+
+    // Returns how many orders are waiting for a driver.
+    public int getWaitingCount() {
+        requireRole(Admin.class);
+        return ordersQueue.size();
+    }
+
+    // Builds the admin's sales and delivery summary from every saved order.
+    public SalesReport getSalesReport() throws IOException {
+        requireRole(Admin.class);
+        files.log("REQUEST", "getSalesReport: summarize " + allOrders.size() + " orders.");
+        return new SalesReport(new ArrayList<>(allOrders.values()));
+    }
+
+    // Counts the deliveries the logged-in driver has completed.
+    public int getCompletedDeliveries() {
+        requireRole(Driver.class);
+        int count = 0;
+        for (Order order : allOrders.values()) {
+            if (order.getStatus() == Order.Status.DELIVERED && order.getDriver().equals(currentUser.getUsername())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     // Assigns the oldest waiting order to the highest-rated available driver.
@@ -317,7 +405,7 @@ public class DeliverySystem implements AutoCloseable {
         order.rate(rating);
         Driver driver = (Driver) users.get(order.getDriver());
         Deque<Float> ratings = driver.getRatings();
-        if (ratings.size() == 10) {
+        if (ratings.size() == Driver.MAX_RATINGS) {
             ratings.removeFirst();
         }
         ratings.addLast(rating);

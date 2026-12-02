@@ -138,6 +138,10 @@ orders can keep their original item objects and checkout prices.
 | `Menu.removeMenuItem(String)` | Checks existence, then removes the normalized key. | Removed food disappears from future ordering, while old orders still retain their items. |
 | `Menu.getItem(String)` | Looks up a trimmed, lowercase name or throws a useful error. | Backend ordering can validate each selected food using one consistent lookup. |
 | `Menu.getItems()` | Returns a separate, alphabetically sorted list. | Screen and file ordering are stable even though a hash map itself has no display order. |
+| `Menu.contains(String)` | Checks a trimmed, lowercase name against the map. | "Order again" can say exactly which old item is no longer sold before placing anything. |
+| `Menu.search(String)` | Returns the alphabetical items whose names contain the keyword, ignoring capitalization. A blank keyword matches everything. | Customers can find food quickly once the menu grows. |
+| `Menu.getItemsByPrice()` | Returns the alphabetical list re-sorted by price with a stable sort. | Price ties stay in name order, so the "Sort by price" view is predictable. |
+| `Menu.size()` | Returns the number of items. | Lets callers check the menu size without copying and sorting it. |
 
 ## Order
 
@@ -194,6 +198,12 @@ the ready-driver priority queue. Most UI/CLI actions should reach this class.
 | `completeDelivery(int id)` | Saves delivered state, returns the driver to the heap, saves driver status, and assigns the next waiting order. | Completing one order makes delivery capacity available again. |
 | `rateDriver(int id, float rating)` | Checks customer ownership and delivery state, builds the latest-ten rating snapshot, appends the rated order, restores driver ratings, and saves the driver. | The order log can recover the new rating even if a later driver-file save is interrupted. Available drivers are removed/reinserted so changed averages do not leave the heap stale. |
 | `getActivity()` | Requires login and loads activity allowed for that user. | Customers and drivers receive their own events; admins can inspect all roles. |
+| `searchMenu(String)` / `getMenuItemsByPrice()` | Require login and return a filtered or price-sorted menu. | Both interfaces search and sort with the same rules. |
+| `reorder(int id)` | Checks that the order belongs to the customer and that every item is still on the menu, then calls `placeOrder()` with the same item names. | Repeating a meal follows every normal ordering rule, waits in the same FIFO queue, and is charged today's prices. |
+| `getQueuePosition(int id)` | Walks the waiting queue from the front and returns the order's 1-based place, or 0 if it is not waiting. Customers may only ask about their own orders; admins may ask about any. | Customers can see how many orders are ahead of theirs. |
+| `getWaitingCount()` | Admin-only size of the waiting queue. | Shown on the report page and in the CLI report. |
+| `getSalesReport()` | Admin-only; logs the request and builds a `SalesReport` from every order. | Keeps report math in its own class and out of the screens. |
+| `getCompletedDeliveries()` | Driver-only count of delivered orders assigned to that driver. | Drivers see their delivery total next to their rating. |
 | `ownedOrder(id, driver)` | Finds an order and checks either its customer or driver against the session. | Ownership checks are shared by status, cancellation, and rating actions. |
 | `requireLogin()` | Rejects an action with no current account. | Backend actions cannot rely only on whether the login screen is visible. |
 | `requireRole(Class)` | Checks login and the current user's subclass. | Calling an admin/driver method directly cannot bypass role restrictions. |
@@ -228,6 +238,23 @@ appends. It does not silently repair arbitrary malformed records.
 | `loadActivity(User)` | Checks records, filters by user unless admin, and retains the latest 200 matching entries for display. | A screen stays bounded while the file retains the full history. |
 | `close()` | Releases the acquired lock and closes its channel. | Another app instance can use that data folder after this instance exits. |
 
+## SalesReport
+
+An immutable summary built once from a list of orders. Revenue counts only
+delivered orders, because cancelled or unfinished orders are not paid yet.
+
+| Method | What it does | Why we use it |
+| --- | --- | --- |
+| `SalesReport(List<Order>)` | Counts every status in an `EnumMap`, item quantities in a `HashMap`, and deliveries per driver in a `TreeMap`; totals delivered revenue with `NumberUtil.totalCost()`; averages order value and ratings. | One pass over the orders produces every number the admin needs. |
+| `sortByCount(Map)` | Copies the item counts into a `LinkedHashMap` ordered from most to least sold, with names breaking ties. | The best seller is simply the first key, and tables keep that order. |
+| `getTotalOrders()` / `getRevenue()` / `getAverageOrderValue()` | Return the headline numbers. | Shown on the report cards and in the CLI. |
+| `getAverageRating()` / `getRatedOrders()` | Return the average rating and how many deliveries were rated. | The UI can show "-" instead of a misleading 0.00 before any rating. |
+| `getCount(Status)` / `getStatusCounts()` | Return one status count or all of them in workflow order. | Fills the "Order status" table. |
+| `getItemsSold()` / `getBestSeller()` | Return quantities with the best seller first, or that seller's name. | Fills the "Item sold" table and the "Best seller" card. |
+| `getDeliveriesByDriver()` | Returns completed deliveries per driver, alphabetically. | Fills the "Driver" table. |
+
+All returned maps are unmodifiable, so a screen cannot change the report.
+
 ## PasswordUtil and ActivityEntry
 
 | Class and method | What it does | Why we use it |
@@ -258,6 +285,8 @@ prices go through float parsing.
 | `customerOption(String)` | Routes ordering, history, decimal ratings, cancellation, and profile changes. | Customers interact with their own orders through the same backend guards as the UI. |
 | `driverOption(String)` | Routes assigned-order display, start/complete actions, ratings, and profile changes. | Driver status updates follow the shared state machine. |
 | `showMenu()` | Prints sorted food names and two-decimal prices. | Customers see valid menu names to enter when ordering. |
+| `showReport(SalesReport)` | Prints the admin's revenue, averages, status counts, best sellers, and deliveries per driver (admin option 10). | The terminal version offers the same report as the desktop Reports page. |
+| customer options 7 and 8 | Search the menu, or repeat an earlier order by its number. | Same backend calls as the desktop search box and "Order again" button. |
 | `showOrders(List<Order>)` | Prints number, owner, items, state, formatted total, driver, and rating. | Customers/drivers/admins can understand order state using the backend-filtered list they receive. |
 | `addUser(String role)` | Collects username/password/email and calls registration. | Public and admin creation share the same prompt flow while backend permissions decide allowed roles. |
 | `changeProfile()` | Collects the new email and optional password. | An empty password field keeps the old password through the backend replacement flow. |
@@ -322,6 +351,14 @@ The UI also overrides a few Swing methods and declares a callback interface:
 | `RoundedButton(String)` | Keeps the button text and enables rollover state for custom painting. |
 | `RoundedButton.paintComponent(Graphics)` | Paints rounded enabled/disabled/hover states, keyboard focus, and centered text. |
 
+Newer desktop helpers: `menuToolbar()` builds the customer's search box,
+**Search** and **Clear** buttons, and the "Sort by name / Sort by price" choice;
+`reportsPage()` builds the admin **Reports** page with four summary cards and
+three tables; `rows(Map)` turns a name-to-count map into table rows. The
+customer's **My orders** page has an **Order again** button, and the order
+details show a waiting order's place in line. The driver's **My ratings** page
+shows how many deliveries they have completed.
+
 The `addActionListener` lambdas are the functions executed by clicks. They read
 the controls, call the matching backend method, set a notice, and refresh the
 page. The rating callback commits the spinner editor and converts its numeric
@@ -348,6 +385,8 @@ These support the app rather than handling customer data during normal use.
 | `DiagramExport.shape()` / `quote()` / `save()` | Produce valid drawing elements, safely escape strings, and write the exported artifacts. |
 | `build_design_report.py` helpers | Convert design notes and compact class figures into the design PDF; the report is documentation, not a separate backend. |
 | `run.sh` / `run.bat` | Compile `src/*.java` and start `Main`, forwarding arguments such as `--cli`. |
+| `Start Delivery System.bat` / `Start Delivery System.command` | Double-click launchers. They compile and open the app when a JDK is installed, fall back to a prebuilt `CS233DeliverySystem.jar` when only a Java runtime is installed, and explain what to install when Java is missing. |
+| `package.bat` / `package.sh` | Optional. Use Java's `jpackage` tool to build a stand-alone app with its own Java runtime, so it runs on computers without Java. |
 | `build.sh` / `build.bat` | Compile and package the app with the starting menu beside its JAR. |
 | `test.sh` / `test.bat` | Compile source/tests and run backend/CLI checks; `--desktop` also runs offscreen UI checks and previews. |
 

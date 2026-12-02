@@ -85,6 +85,10 @@ rating and then username.
 | Users and order history | `LinkedHashMap` | Looks up usernames or order numbers while keeping insertion order |
 | Items inside an order | `ArrayList<MenuItem>` | Keeps the selected items, including repeated items for quantities |
 | Activity page | `ArrayDeque<ActivityEntry>` | Keeps the latest 200 matching events for display; the full log stays on disk |
+| Report: orders per status | `EnumMap<Order.Status, Integer>` | The keys are a small fixed enum; an enum map is array-backed and keeps workflow order |
+| Report: items sold | `HashMap<String, Integer>`, then a sorted `LinkedHashMap` | Counting by name is O(1) on average; sorting once puts best sellers first |
+| Report: deliveries per driver | `TreeMap<String, Integer>` | Keeps driver usernames in alphabetical order without a separate sort |
+| Menu search filter (desktop) | `HashSet<String>` | Checks whether a card's name is in the search result in O(1) |
 
 Queue insertion and removal are amortized O(1). For `d` available drivers,
 checking the next driver is O(1), and adding or taking the head driver is
@@ -98,6 +102,17 @@ Ratings are limited to ten, so recalculating an average visits at most ten
 numbers. Hash-map lookups are O(1) on average. Displaying the menu sorts its
 items by name, which takes O(m log m) for `m` menu items. Cancelling a waiting
 order scans the queue, so that optional action takes O(q) for `q` waiting orders.
+
+The newer features follow the same pattern. Menu search scans the `m` menu
+items once, so it is O(m) after the O(m log m) alphabetical sort, and sorting by
+price is another O(m log m) stable sort that keeps names in order when two
+prices match. Finding a waiting order's place in line walks the FIFO queue
+from the front, which is O(q). "Order again" checks each item of the old order
+against the menu's hash map (O(k) for `k` items) and then reuses
+`placeOrder()`, so a reorder follows every normal ordering rule and uses
+today's prices. The sales report visits every order and item once, which is
+O(n + i) for `n` orders and `i` ordered items, then sorts the `s` distinct item
+names once in O(s log s).
 
 ## Order and assignment rules
 
@@ -201,7 +216,9 @@ activity. Separate Java processes check terminal sessions and the packaged JAR,
 including folder paths with spaces. Offscreen UI checks run the real button
 handlers and render the panels without showing a window.
 
-The current local results are 126 backend checks, 14 terminal/JAR checks, and
-32 desktop checks. A Windows/macOS/Linux Actions workflow is prepared in
-`.github/workflows/java.yml`. GitHub's current connection permissions do not
-allow that file to be uploaded, so a Windows runtime result is still pending.
+The current results are 163 backend checks, 19 terminal/JAR checks, and
+43 desktop checks. They pass on Windows 11 with JDK 21 as well as on macOS.
+The newest checks cover menu search and price sorting, "Order again" at current
+prices, queue positions after cancellation, the admin sales report, each
+driver's completed-delivery count, and the one-click launcher. A
+Windows/macOS/Linux Actions workflow template is in `docs/java-checks.yml`.

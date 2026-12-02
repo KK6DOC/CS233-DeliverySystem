@@ -1,6 +1,11 @@
 import java.util.Locale;
 import java.util.List;
 
+/**
+ * Shared helpers for reading, checking, totaling, and formatting prices and
+ * ratings, so the desktop app, terminal app, and file loader all apply the same
+ * rules and error messages.
+ */
 public final class NumberUtil {
     // Keeps this helper class from being used as an object.
     private NumberUtil() {

@@ -31,6 +31,9 @@ public class ProjectTest {
             floatValuesAfterRestart(temporary.resolve("float values"));
             invalidFiles(temporary.resolve("invalid"));
             fileLock(temporary.resolve("lock"));
+            menuSearchAndSort(temporary.resolve("search"));
+            reorderAndQueue(temporary.resolve("reorder"));
+            salesReport(temporary.resolve("report"));
             inputValidation();
             System.out.println("Passed " + checks + " checks.");
         } finally {
@@ -480,6 +483,121 @@ public class ProjectTest {
         fails(() -> new MenuItem("Food", -1f), IllegalArgumentException.class, "Negative prices are rejected");
         fails(() -> new Order(1, "customer", List.of()), IllegalArgumentException.class, "Empty orders are rejected");
         fails(() -> User.normalizeUsername("bad|user"), IllegalArgumentException.class, "Invalid usernames are rejected");
+    }
+
+    // Checks case-insensitive menu search and the cheapest-first sort.
+    private static void menuSearchAndSort(Path directory) throws Exception {
+        try (DeliverySystem system = open(directory)) {
+            fails(() -> system.searchMenu("fr"), IllegalArgumentException.class, "Menu search needs a login");
+            system.login("admin", "admin123");
+            system.addMenuItem("Chicken Fries", 3.99f);
+            system.logout();
+            system.login("customer", "customer123");
+            equal(List.of("Chicken Fries", "Fries"), names(system.searchMenu("FRIES")),
+                    "Search ignores capitalization and matches part of a name");
+            equal(4, system.searchMenu("  ").size(), "A blank search returns the whole menu");
+            check(system.searchMenu("pizza").isEmpty(), "A search with no matches returns an empty list");
+            equal(List.of("Drink", "Chicken Fries", "Fries", "Hamburger"), names(system.getMenuItemsByPrice()),
+                    "Price sort lists the cheapest first and breaks ties by name");
+        }
+    }
+
+    // Checks reordering at current prices, removed items, and FIFO queue positions.
+    private static void reorderAndQueue(Path directory) throws Exception {
+        try (DeliverySystem system = open(directory)) {
+            system.login("customer", "customer123");
+            Order first = system.placeOrder(List.of("Hamburger", "Drink"));
+            Order second = system.placeOrder(List.of("Fries"));
+            Order third = system.placeOrder(List.of("Drink"));
+            Order fourth = system.placeOrder(List.of("Fries", "Fries"));
+            equal(0, system.getQueuePosition(first.getOrderId()), "An assigned order is not in the waiting line");
+            equal(1, system.getQueuePosition(third.getOrderId()), "The oldest waiting order is first in line");
+            equal(2, system.getQueuePosition(fourth.getOrderId()), "Newer waiting orders are further back");
+            system.cancelOrder(third.getOrderId());
+            equal(1, system.getQueuePosition(fourth.getOrderId()), "Cancelling moves later orders up the line");
+            system.logout();
+            system.register("Customer", "stranger", "stranger1", "stranger@example.com");
+            system.login("stranger", "stranger1");
+            fails(() -> system.getQueuePosition(fourth.getOrderId()), IllegalArgumentException.class,
+                    "Customers cannot check another customer's place in line");
+            fails(() -> system.reorder(first.getOrderId()), IllegalArgumentException.class,
+                    "Customers cannot repeat another customer's order");
+            system.logout();
+            system.login("admin", "admin123");
+            equal(1, system.getQueuePosition(fourth.getOrderId()), "Admins can check any order's place in line");
+            equal(1, system.getWaitingCount(), "The admin sees how many orders are waiting");
+            system.updateMenu("Hamburger", 10.49f);
+            system.logout();
+            system.login("customer", "customer123");
+            Order repeated = system.reorder(first.getOrderId());
+            equal(12.98f, repeated.calculateTotalCost(), "A reorder uses the current menu prices");
+            equal(11.48f, system.getMyOrders().get(0).calculateTotalCost(), "The original order keeps its checkout total");
+            equal(names(first.getItems()), names(repeated.getItems()), "A reorder copies the same items");
+            equal(Order.Status.PLACED, repeated.getStatus(), "A reorder joins the back of the waiting line");
+            equal(2, system.getQueuePosition(repeated.getOrderId()), "The reorder waits behind the older order");
+            system.logout();
+            system.login("admin", "admin123");
+            system.removeMenuItem("Drink");
+            system.logout();
+            system.login("customer", "customer123");
+            fails(() -> system.reorder(first.getOrderId()), IllegalArgumentException.class,
+                    "An order with a removed item cannot be repeated");
+            fails(() -> system.reorder(999), IllegalArgumentException.class, "Unknown orders cannot be repeated");
+        }
+    }
+
+    // Checks the admin report's revenue, status counts, best sellers, and driver totals.
+    private static void salesReport(Path directory) throws Exception {
+        try (DeliverySystem system = open(directory)) {
+            system.login("admin", "admin123");
+            SalesReport empty = system.getSalesReport();
+            equal(0.0f, empty.getRevenue(), "An empty report has no revenue");
+            equal("", empty.getBestSeller(), "An empty report has no best seller");
+            system.logout();
+            system.login("customer", "customer123");
+            fails(() -> system.getSalesReport(), IllegalArgumentException.class, "Customers cannot see the sales report");
+            system.placeOrder(List.of("Fries", "Fries", "Drink"));
+            system.placeOrder(List.of("Hamburger"));
+            Order cancelled = system.placeOrder(List.of("Hamburger", "Hamburger"));
+            system.cancelOrder(cancelled.getOrderId());
+            system.logout();
+            for (int i = 1; i <= 2; i++) {
+                system.login("driver" + i, "driver123");
+                fails(() -> system.getSalesReport(), IllegalArgumentException.class, "Drivers cannot see the sales report");
+                system.startDelivery(i);
+                system.completeDelivery(i);
+                equal(1, system.getCompletedDeliveries(), "Each driver counts their own completed deliveries");
+                system.logout();
+            }
+            system.login("customer", "customer123");
+            system.rateDriver(1, 5);
+            system.rateDriver(2, 4);
+            system.logout();
+            system.login("admin", "admin123");
+            SalesReport report = system.getSalesReport();
+            equal(3, report.getTotalOrders(), "The report counts every order");
+            equal(19.46f, report.getRevenue(), "Revenue includes only delivered orders");
+            equal(9.73f, report.getAverageOrderValue(), "The average order value uses delivered orders");
+            equal(4.5f, report.getAverageRating(), "The report averages rated deliveries");
+            equal(2, report.getCount(Order.Status.DELIVERED), "Delivered orders are counted by status");
+            equal(1, report.getCount(Order.Status.CANCELLED), "Cancelled orders are counted by status");
+            equal("Fries", report.getBestSeller(), "The best seller has the highest delivered quantity");
+            equal(List.of("Fries", "Drink", "Hamburger"), new ArrayList<>(report.getItemsSold().keySet()),
+                    "Items sold are listed from most to least, with names breaking ties");
+            equal(List.of("driver1", "driver2"), new ArrayList<>(report.getDeliveriesByDriver().keySet()),
+                    "Driver totals are listed alphabetically");
+            fails(() -> report.getItemsSold().clear(), UnsupportedOperationException.class,
+                    "The report cannot be changed after it is built");
+        }
+    }
+
+    // Lists item names so tests can compare menus and orders.
+    private static List<String> names(List<MenuItem> items) {
+        ArrayList<String> names = new ArrayList<>();
+        for (MenuItem item : items) {
+            names.add(item.getName());
+        }
+        return names;
     }
 
     // Opens a test system using the project's starting menu.

@@ -3,6 +3,11 @@ import java.nio.file.Path;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
+/**
+ * The program's entry point. It reads the command-line options, opens the data
+ * folder, and starts either the desktop window (default) or the terminal
+ * interface ({@code --cli}).
+ */
 public class Main {
     // Starts the desktop app by default, or the terminal version with --cli.
     public static void main(String[] args) {

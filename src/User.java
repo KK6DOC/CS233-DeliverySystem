@@ -1,5 +1,13 @@
 import java.util.Locale;
 
+/**
+ * The base class for every account. It holds the fields all roles share
+ * (username, salted password hash, and email) and validates them once here, so
+ * {@link Admin}, {@link Customer}, and {@link Driver} only add what makes each
+ * role different. Subclasses must say which dashboard they use through
+ * {@link #getRole()} and which terminal options they offer through
+ * {@link #viewOptions()} (polymorphism).
+ */
 public abstract class User {
     private final String username;
     private String passwordHash;

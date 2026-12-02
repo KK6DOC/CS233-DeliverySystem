@@ -5,6 +5,11 @@ import java.util.Base64;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
+/**
+ * Hashes and checks passwords with PBKDF2-HMAC-SHA256, a random 16-byte salt
+ * per password, and 120,000 iterations, so the saved user files never contain a
+ * readable password. Hashes are compared in constant time.
+ */
 public final class PasswordUtil {
     private static final int ITERATIONS = 120000;
 

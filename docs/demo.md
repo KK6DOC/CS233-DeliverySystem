@@ -1,9 +1,11 @@
 # Demo walkthrough
 
 Use a fresh data folder for the demo so the order numbers below start at 1.
-On a Mac, run `./run.sh --data-dir demo-1`. On Windows, run
-`.\run.bat --data-dir demo-1`. Pick another folder name if that one already
-has orders in it.
+On Windows, run `.\run.bat --data-dir demo-1` (or
+`& ".\Start Delivery System.bat" --data-dir demo-1`). On a Mac, run
+`./run.sh --data-dir demo-1`. Pick another folder name if that one already
+has orders in it. Double-clicking **Start Delivery System** also works, but it
+uses the normal `data` folder.
 
 ## Place an order
 
@@ -67,6 +69,28 @@ order. If several orders are waiting, the oldest one goes first.
 Run `./test.sh --desktop` or `.\test.bat --desktop` to check the complete flows,
 including eleven ratings replacing the oldest one. Those checks use temporary
 data and run the UI without opening a window.
+
+## Search, sort, and order again
+
+1. As `customer`, type `burger` in the search box on the **Menu** page and
+   click **Search**. Only the hamburger card is left. Click **Clear**.
+2. Change "Sort by name" to "Sort by price". The drink ($2.49) comes first.
+3. Open **My orders**, select order 1, and click **Order again**. A new order
+   with the same items is placed at today's prices. If the admin changed the
+   hamburger price, the new order uses the new price and order 1 keeps its
+   old total.
+4. If every driver is busy, select the waiting order and click
+   **View order details** to see its place in line.
+
+In the terminal version, customer option 7 searches the menu and option 8
+repeats an order.
+
+## Show the sales report
+
+Sign in as `admin` and open **Reports**. The cards show revenue from delivered
+orders, the average delivered order, the best seller, and the average rating.
+The tables list items sold (best first), orders in each status, and deliveries
+per driver. In the terminal version, this is admin option 10.
 
 ## Cancel an order
 

@@ -15,7 +15,18 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 
+/**
+ * Reads and writes every data file in one folder. Menu and user files are
+ * rewritten in full through a temporary file and an atomic move, so a crash
+ * never leaves a half-written file. Orders are stored as an append-only log:
+ * each change adds a full snapshot line, and loading replays the log so the
+ * latest snapshot of each order wins. A file lock stops two copies of the app
+ * from editing the same folder at once.
+ */
 public final class FileManager implements AutoCloseable {
+    /** How many recent activity entries a dashboard shows. */
+    public static final int ACTIVITY_LIMIT = 200;
+
     private final Path directory;
     private final FileChannel lockChannel;
     private final FileLock lock;
@@ -289,8 +300,9 @@ public final class FileManager implements AutoCloseable {
         if (!text.isEmpty()) {
             for (String value : text.split(",", -1)) {
                 float rating = NumberUtil.parseRating(value);
-                if (rating < 1 || rating > 5 || ratings.size() == 10) {
-                    throw new IllegalArgumentException("Saved ratings must be 1 to 5, with at most ten ratings.");
+                if (rating < 1 || rating > 5 || ratings.size() == Driver.MAX_RATINGS) {
+                    throw new IllegalArgumentException("Saved ratings must be 1 to 5, with at most "
+                            + Driver.MAX_RATINGS + " ratings.");
                 }
                 ratings.addLast(rating);
             }
@@ -370,7 +382,7 @@ public final class FileManager implements AutoCloseable {
                 throw new IOException("Cannot read activity.txt at line " + lineNumber + ".");
             }
             if (user instanceof Admin || parts[2].equals(user.getUsername())) {
-                if (recent.size() == 200) {
+                if (recent.size() == ACTIVITY_LIMIT) {
                     recent.removeFirst();
                 }
                 recent.addLast(new ActivityEntry(parts[0], parts[1], parts[2], parts[3], parts[4]));

@@ -39,19 +39,20 @@ public class DiagramExport {
 
     // Creates the data-model diagram and the application-structure diagram.
     public static void main(String[] args) throws Exception {
-        DiagramExport model = new DiagramExport(1420, 1360, "Delivery System - class model");
+        DiagramExport model = new DiagramExport(1420, 1720, "Delivery System - class model");
         model.box(480, 115, 440, "User (abstract)", new String[]{"- username: String", "- passwordHash: String", "- email: String"},
                 new String[]{"+ login(String): boolean", "+ getRole(): String [abstract]", "+ viewOptions(): void [abstract]"});
         model.box(50, 440, 350, "Admin extends User", new String[]{},
                 new String[]{"+ getRole(): String", "+ viewOptions(): void"});
         model.box(450, 440, 350, "Customer extends User", new String[]{},
                 new String[]{"+ getRole(): String", "+ viewOptions(): void"});
-        model.box(850, 440, 500, "Driver extends User", new String[]{"- availability: boolean", "- ratings: Deque<Float>", "- averageRating: float"},
+        model.box(850, 440, 500, "Driver extends User", new String[]{"+ MAX_RATINGS: int = 10", "- availability: boolean", "- ratings: Deque<Float>", "- averageRating: float"},
                 new String[]{"~ addRating(float): void", "~ restoreRatings(Deque): void", "~ setAvailability(boolean): void",
                         "- calculateAvgRating(): void", "+ compareTo(Driver): int"});
         model.box(50, 850, 350, "Menu", new String[]{"- menu: HashMap<String,MenuItem>"},
                 new String[]{"+ addMenuItem(MenuItem): void", "+ updateMenu(MenuItem): void", "+ removeMenuItem(String): void",
-                        "+ getItem(String): MenuItem", "+ getItems(): ArrayList<MenuItem>"});
+                        "+ getItem(String): MenuItem", "+ getItems(): ArrayList<MenuItem>", "+ search(String): ArrayList",
+                        "+ getItemsByPrice(): ArrayList", "+ contains(String): boolean"});
         model.box(450, 850, 500, "Order", new String[]{"- orderNum: int", "- customer: String [username]", "- items: ArrayList<MenuItem>",
                 "- status: Status [enum]", "- driver: String [username]", "- rating: float [0 = not rated]"},
                 new String[]{"+ calculateTotalCost(): float", "+ canCancel(): boolean", "~ assignDriver(String): void", "~ startDelivery(): void",
@@ -63,37 +64,46 @@ public class DiagramExport {
         model.edge(new int[][]{{1100, 440}, {1100, 390}, {700, 390}, {700, 343}}, true);
         model.edge(new int[][]{{625, 556}, {625, 760}, {700, 760}, {700, 850}}, false);
         model.text(640, 740, "places 0..* orders", 15, false);
-        model.edge(new int[][]{{1100, 716}, {1100, 800}, {900, 800}, {900, 850}}, false);
-        model.text(1010, 780, "assigned driver: 0..1", 15, false);
-        model.edge(new int[][]{{225, 1078}, {225, 1280}, {1175, 1280}, {1175, 1180}}, false);
-        model.text(650, 1260, "stores 0..* menu items", 15, false);
+        model.edge(new int[][]{{1100, 740}, {1100, 800}, {900, 800}, {900, 850}}, false);
+        model.text(1112, 780, "assigned driver: 0..1", 15, false);
+        model.edge(new int[][]{{225, 1150}, {225, 1290}, {1175, 1290}, {1175, 1180}}, false);
+        model.text(250, 1275, "stores 0..* menu items", 15, false);
+        model.box(450, 1360, 560, "SalesReport (immutable)", new String[]{"- revenue: float", "- statusCounts: EnumMap<Status,Integer>",
+                "- itemsSold: LinkedHashMap<String,Integer>", "- deliveriesByDriver: TreeMap<String,Integer>"},
+                new String[]{"+ SalesReport(List<Order>)", "+ getRevenue(): float", "+ getAverageOrderValue(): float",
+                        "+ getBestSeller(): String", "+ getItemsSold(): Map<String,Integer>"});
+        model.edge(new int[][]{{700, 1246}, {700, 1360}}, false);
+        model.text(715, 1335, "summarizes 0..* orders", 15, false);
         model.edge(new int[][]{{950, 1050}, {1000, 1050}}, false);
         model.text(956, 1033, "1..*", 13, false);
-        model.text(50, 1320, "Order.Status: PLACED -> ACCEPTED -> IN_PROGRESS -> DELIVERED. PLACED or ACCEPTED can become CANCELLED.", 16, false);
+        model.text(50, 1690, "Order.Status: PLACED -> ACCEPTED -> IN_PROGRESS -> DELIVERED. PLACED or ACCEPTED can become CANCELLED.", 16, false);
         model.save("docs/current-class-model");
 
-        DiagramExport app = new DiagramExport(1600, 1650, "Delivery System - application structure");
+        DiagramExport app = new DiagramExport(1600, 1760, "Delivery System - application structure");
         app.box(600, 115, 400, "Main", new String[]{}, new String[]{"+ main(String[]): void"});
         app.box(40, 300, 440, "DeliveryApp extends JFrame", new String[]{"- system: DeliverySystem", "- cart: LinkedHashMap<String,Integer>"},
-                new String[]{"- showLogin(): void", "- showDashboard(String): void", "- activityPage(): JPanel", "- attempt(Action): void"});
+                new String[]{"- showLogin(): void", "- showDashboard(String): void", "- menuToolbar(): JPanel", "- reportsPage(): JPanel",
+                        "- activityPage(): JPanel", "- attempt(Action): void"});
         app.box(1120, 300, 440, "TerminalApp", new String[]{"- system: DeliverySystem", "- input: Scanner"},
-                new String[]{"+ run(): void", "- adminOption(String): void", "- customerOption(String): void", "- driverOption(String): void"});
+                new String[]{"+ run(): void", "- adminOption(String): void", "- customerOption(String): void", "- driverOption(String): void",
+                        "- showReport(SalesReport): void"});
         app.box(550, 650, 500, "DeliverySystem", new String[]{"- files: FileManager", "- menu: Menu", "- users: LinkedHashMap<String,User>",
                 "- allOrders: LinkedHashMap<Integer,Order>", "- ordersQueue: Queue<Order>", "- readyDrivers: PriorityQueue<Driver>", "- currentUser: User"},
                 new String[]{"+ login(String,String): User", "+ register(...): void", "+ placeOrder(List<String>): Order",
                         "- giveOrderToDriver(): void", "+ startDelivery(int): void", "+ completeDelivery(int): void", "+ rateDriver(int,float): void",
-                        "+ getActivity(): ArrayList<ActivityEntry>"});
+                        "+ searchMenu(String): ArrayList", "+ reorder(int): Order", "+ getQueuePosition(int): int",
+                        "+ getSalesReport(): SalesReport", "+ getActivity(): ArrayList<ActivityEntry>"});
         app.box(1120, 720, 440, "NumberUtil", new String[]{},
                 new String[]{"+ parsePrice(String): float", "+ requirePrice(float): float", "+ roundMoney(float): float",
                         "+ totalCost(List<MenuItem>): float", "+ formatMoney(float): String", "+ parseRating(String): float", "+ requireRating(float): void"});
         app.edge(new int[][]{{1050, 850}, {1120, 850}}, false);
         app.text(1060, 830, "checks", 13, false);
-        app.box(550, 1190, 500, "FileManager implements AutoCloseable", new String[]{"- directory: Path", "- lock: FileLock", "- actor: String", "- actorRole: String"},
+        app.box(550, 1290, 500, "FileManager implements AutoCloseable", new String[]{"- directory: Path", "- lock: FileLock", "- actor: String", "- actorRole: String"},
                 new String[]{"+ loadMenu(): Menu", "+ loadUsers(): LinkedHashMap", "+ loadOrders(users): LinkedHashMap", "+ saveUsers(users,role): void",
                         "+ appendOrder(order,ratings): void", "+ log(event,details): void", "+ loadActivity(User): ArrayList<ActivityEntry>"});
-        app.box(40, 1210, 430, "PasswordUtil", new String[]{"- ITERATIONS: int [constant]"},
+        app.box(40, 1310, 430, "PasswordUtil", new String[]{"- ITERATIONS: int [constant]"},
                 new String[]{"+ hash(String): String", "+ matches(String,String): boolean", "+ isValidHash(String): boolean"});
-        app.box(1120, 1210, 440, "ActivityEntry (immutable)", new String[]{"- time: String [UTC]", "- role: String", "- username: String", "- event: String", "- details: String"},
+        app.box(1120, 1310, 440, "ActivityEntry (immutable)", new String[]{"- time: String [UTC]", "- role: String", "- username: String", "- event: String", "- details: String"},
                 new String[]{"+ getDetails(): String"});
         app.edge(new int[][]{{600, 160}, {260, 160}, {260, 300}}, false);
         app.text(320, 145, "opens desktop UI", 15, false);
@@ -103,13 +113,13 @@ public class DiagramExport {
         app.text(815, 595, "creates shared system", 15, false);
         app.edge(new int[][]{{480, 425}, {520, 425}, {520, 760}, {550, 760}}, false);
         app.edge(new int[][]{{1120, 425}, {1080, 425}, {1080, 760}, {1050, 760}}, false);
-        app.edge(new int[][]{{800, 1094}, {800, 1190}}, false);
-        app.text(815, 1150, "loads and saves", 15, false);
-        app.edge(new int[][]{{550, 1320}, {470, 1320}}, false);
-        app.text(480, 1300, "hashes", 13, false);
-        app.edge(new int[][]{{1050, 1320}, {1120, 1320}}, false);
-        app.text(1060, 1300, "reads", 13, false);
-        app.text(50, 1600, "Both interfaces use the same role checks, order rules, and text files. No separate server is needed.", 17, false);
+        app.edge(new int[][]{{800, 1190}, {800, 1290}}, false);
+        app.text(815, 1250, "loads and saves", 15, false);
+        app.edge(new int[][]{{550, 1420}, {470, 1420}}, false);
+        app.text(480, 1400, "hashes", 13, false);
+        app.edge(new int[][]{{1050, 1420}, {1120, 1420}}, false);
+        app.text(1060, 1400, "reads", 13, false);
+        app.text(50, 1710, "Both interfaces use the same role checks, order rules, and text files. No separate server is needed.", 17, false);
         app.save("docs/current-app-structure");
     }
 
