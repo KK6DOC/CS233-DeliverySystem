@@ -18,11 +18,13 @@ import java.util.TreeMap;
  *   <li>a {@link HashMap} counts how many of each menu item were sold, then the
  *       entries are sorted once into a {@link LinkedHashMap} so the best sellers
  *       come first;</li>
- *   <li>a {@link TreeMap} counts completed deliveries per driver so the
- *       usernames are listed alphabetically.</li>
+ *   <li>{@link TreeMap}s count completed deliveries per driver and food sales
+ *       per store, so names are listed alphabetically.</li>
  * </ul>
- * Revenue only counts delivered orders, since cancelled or unfinished orders
- * have not been paid for yet.
+ * Money only counts delivered orders, since cancelled or unfinished orders have
+ * not been paid for yet. "Food sales" is what the stores earn; delivery fees and
+ * tips are listed separately. The same class builds the admin's platform report
+ * and each store's own report.
  */
 public final class SalesReport {
     private final int totalOrders;
@@ -33,6 +35,12 @@ public final class SalesReport {
     private final Map<Order.Status, Integer> statusCounts;
     private final Map<String, Integer> itemsSold;
     private final Map<String, Integer> deliveriesByDriver;
+    private final Map<String, Float> salesByStore;
+    private final float deliveryFees;
+    private final float tips;
+    private final float averageStoreRating;
+    private final int storeRatedOrders;
+    private final List<Order> reviews;
 
     // Calculates every total from the given orders in a single pass.
     public SalesReport(List<Order> orders) {
@@ -42,10 +50,16 @@ public final class SalesReport {
         }
         HashMap<String, Integer> sold = new HashMap<>();
         TreeMap<String, Integer> deliveries = new TreeMap<>();
+        TreeMap<String, ArrayList<MenuItem>> storeItems = new TreeMap<>();
         ArrayList<MenuItem> deliveredItems = new ArrayList<>();
+        ArrayList<Float> fees = new ArrayList<>();
+        ArrayList<Float> tipList = new ArrayList<>();
+        ArrayList<Order> reviewed = new ArrayList<>();
         int delivered = 0;
         int rated = 0;
         float ratingTotal = 0;
+        int storeRated = 0;
+        float storeRatingTotal = 0;
         for (Order order : orders) {
             statuses.merge(order.getStatus(), 1, Integer::sum);
             if (order.getStatus() != Order.Status.DELIVERED) {
@@ -54,12 +68,20 @@ public final class SalesReport {
             delivered++;
             deliveredItems.addAll(order.getItems());
             deliveries.merge(order.getDriver(), 1, Integer::sum);
+            storeItems.computeIfAbsent(order.getStore(), store -> new ArrayList<>()).addAll(order.getItems());
+            fees.add(order.getDeliveryFee());
+            tipList.add(order.getTip());
             for (MenuItem item : order.getItems()) {
                 sold.merge(item.getName(), 1, Integer::sum);
             }
             if (order.getRating() > 0) {
                 rated++;
                 ratingTotal += order.getRating();
+            }
+            if (order.getStoreRating() > 0) {
+                storeRated++;
+                storeRatingTotal += order.getStoreRating();
+                reviewed.add(0, order.copy());
             }
         }
         totalOrders = orders.size();
@@ -70,6 +92,25 @@ public final class SalesReport {
         statusCounts = Collections.unmodifiableMap(statuses);
         itemsSold = Collections.unmodifiableMap(sortByCount(sold));
         deliveriesByDriver = Collections.unmodifiableMap(deliveries);
+        TreeMap<String, Float> sales = new TreeMap<>();
+        for (Map.Entry<String, ArrayList<MenuItem>> entry : storeItems.entrySet()) {
+            sales.put(entry.getKey(), NumberUtil.totalCost(entry.getValue()));
+        }
+        salesByStore = Collections.unmodifiableMap(sales);
+        deliveryFees = sum(fees);
+        tips = sum(tipList);
+        storeRatedOrders = storeRated;
+        averageStoreRating = storeRated == 0 ? 0.0f : storeRatingTotal / storeRated;
+        reviews = Collections.unmodifiableList(reviewed);
+    }
+
+    // Adds money amounts to the cent.
+    private static float sum(List<Float> amounts) {
+        float[] values = new float[amounts.size()];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = amounts.get(i);
+        }
+        return NumberUtil.sumMoney(values);
     }
 
     // Orders item counts from most sold to least sold, using the name to break ties.
@@ -89,17 +130,52 @@ public final class SalesReport {
         return totalOrders;
     }
 
-    // Returns the money taken from delivered orders.
+    // Returns food sales from delivered orders (what the stores earn).
     public float getRevenue() {
         return revenue;
     }
 
-    // Returns the average delivered order total, or zero when nothing has been delivered.
+    // Returns the delivery fees collected on delivered orders.
+    public float getDeliveryFees() {
+        return deliveryFees;
+    }
+
+    // Returns the tips customers gave drivers on delivered orders.
+    public float getTips() {
+        return tips;
+    }
+
+    // Returns everything customers paid for delivered orders: food, fees, and tips.
+    public float getGrossSales() {
+        return NumberUtil.sumMoney(revenue, deliveryFees, tips);
+    }
+
+    // Returns the average store rating, or zero before any store rating.
+    public float getAverageStoreRating() {
+        return averageStoreRating;
+    }
+
+    // Returns how many delivered orders have a store rating.
+    public int getStoreRatedOrders() {
+        return storeRatedOrders;
+    }
+
+    // Returns rated orders with their reviews, newest first.
+    public List<Order> getReviews() {
+        return reviews;
+    }
+
+    // Returns food sales for each store, alphabetically by store username.
+    public Map<String, Float> getSalesByStore() {
+        return salesByStore;
+    }
+
+    // Returns the average food total of delivered orders, or zero when nothing has been delivered.
     public float getAverageOrderValue() {
         return averageOrderValue;
     }
 
-    // Returns the average customer rating across rated deliveries, or zero.
+    // Returns the average driver rating across rated deliveries, or zero.
     public float getAverageRating() {
         return averageRating;
     }

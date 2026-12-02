@@ -45,6 +45,15 @@ public final class NumberUtil {
         return roundMoney(cents / 100.0f);
     }
 
+    // Adds money amounts as whole cents, so a subtotal, fee, and tip add up exactly to the cent.
+    public static float sumMoney(float... amounts) {
+        float cents = 0.0f;
+        for (float amount : amounts) {
+            cents += (float) Math.rint(amount * 100.0f);
+        }
+        return roundMoney(cents / 100.0f);
+    }
+
     // Displays and saves money with two decimal places regardless of the computer's locale.
     public static String formatMoney(float amount) {
         if (!Float.isFinite(amount) || amount < 0) {
