@@ -1,16 +1,16 @@
 # Function guide
 
 This explains the methods in our Java source, including the private helpers.
-The short comments above the methods are there to help while reading code;
-this guide gives the longer explanation of what happens and why.
+The short comments above each method help while reading the code; this guide
+gives the longer explanation of what happens and why.
 
 ## Start with the flow
 
 `Main.main()` loads the saved system and picks an interface. `DeliveryApp`
-handles buttons and screens. `TerminalApp` handles typed menu choices. Both
-call `DeliverySystem`, which checks permissions and applies the delivery rules.
-`FileManager` reads and saves the text files. The interface does not get to skip
-the backend rules just because a button is enabled.
+handles buttons and screens; `TerminalApp` handles typed menu choices. Both call
+`DeliverySystem`, which checks permissions and applies the delivery rules.
+`FileManager` reads and saves the text files. An enabled button never gets to
+skip a backend rule.
 
 ```mermaid
 flowchart TD
@@ -19,417 +19,257 @@ flowchart TD
     DeliveryApp --> DeliverySystem
     TerminalApp --> DeliverySystem
     DeliverySystem --> User
+    DeliverySystem --> Store
     DeliverySystem --> Menu
     DeliverySystem --> Order
     DeliverySystem --> Driver
+    DeliverySystem --> SalesReport
     DeliverySystem --> FileManager
+    Driver --> RatingHistory
+    Store --> RatingHistory
     User --> PasswordUtil
-    DeliverySystem --> NumberUtil
     FileManager --> Files[Saved text files]
 ```
 
-For example, clicking **Place order** builds a list of food names and calls
-`DeliverySystem.placeOrder()`. That method checks the customer, looks up the
-current menu items, appends a placed order, and adds it to the FIFO queue.
-`giveOrderToDriver()` takes the oldest waiting order and the highest-rated
-available driver, saves the accepted order, and marks that driver busy.
+Example: clicking **Place order** builds a list of food names and calls
+`DeliverySystem.placeOrder(store, items, tip)`. That checks the customer, the
+store (approved and open), and each item (on the menu and not sold out), then
+appends a new order to `orders.txt`. Nothing else happens until the store clicks
+**Confirm order**. `confirmOrder()` saves the kitchen change, puts the order
+number in the FIFO dispatch queue, and calls `dispatch()`, which hands the
+oldest confirmed order to the best free driver.
 
-Some methods return copies. This matters because the UI should not be able to
-clear the real ratings, change the waiting queue, or rewrite an old order's
-checkout prices just by changing a returned object.
+Many methods return copies, so the UI can't clear real ratings, change the
+queue, or rewrite an old order's checkout prices by editing a returned object.
 
 ## The numeric types
 
-Prices, totals, individual ratings, and rating averages are `float`. Write a
-Java literal as `4.5f` when a method needs a float; `4.5` by itself is a double.
-Java collections hold objects, so `Deque<Float>` uses the wrapper `Float`.
-Order numbers, quantities, and list positions stay `int` because they count
-whole things.
+Prices, fees, tips, totals, ratings, and averages are `float`. Write a Java
+literal as `4.5f` when a method needs a float; `4.5` alone is a double. Java
+collections hold objects, so `Deque<Float>` uses the wrapper `Float`. Order
+numbers, quantities, and list positions stay `int`. The driver "free since"
+counter is a `long`.
 
-A float is a binary approximation. For example, adding `0.1f` and `0.2f` can
-leave a small extra fraction. The cart and checkout add rounded float cents through the same helper, then
-convert back to dollars and format money to two decimal places. This produces the intended display for normal demo amounts;
-it does not give floats exact decimal arithmetic or unlimited precision for
-large amounts. Non-finite values such as NaN and infinity are rejected.
+A float is a binary approximation: `0.1f + 0.2f` can leave a tiny extra
+fraction. Money is therefore added as whole cents (`NumberUtil.totalCost()` and
+`sumMoney()`), converted back to dollars, and shown with two decimal places.
+This gives the intended totals for normal amounts; it does not make floats exact
+for huge amounts. NaN and infinity are rejected.
 
 ## Main
 
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `main(String[] args)` | Reads `--cli`, `--data-dir`, and `--help`; finds the starting menu; opens the shared system; starts the chosen interface. | Gives the app one entry point. The CLI uses try-with-resources so its data lock closes on exit; Swing starts on its event thread. |
+| `main(String[] args)` | Reads `--cli`, `--data-dir`, and `--help`; finds the starting menu; opens the shared system; starts the chosen interface. | One entry point. The CLI uses try-with-resources so its data lock closes on exit; Swing starts on its event thread. |
 
-Java also supplies an implicit `Main()` constructor because none is declared.
-We do not call it; the entry point is static. The implicit `Menu()` constructor
-is used when creating a menu and runs the field initializer for its empty hash map.
-
-## NumberUtil
+## NumberUtil and TextUtil
 
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `NumberUtil()` | Private constructor; callers cannot create this helper as an object. | Its methods only operate on supplied numbers, so an instance would hold no useful state. |
-| `parsePrice(String text)` | Trims text, parses a float, and passes it to `requirePrice()`. Invalid numeric text gets a price-specific message. | Both interfaces and the menu reader interpret prices the same way. |
-| `requirePrice(float price)` | Rejects negative or non-finite prices and values that change when rounded to cents. Returns an accepted price. | A constructor or backend call must follow the price rules even when no text field was used. |
-| `roundMoney(float amount)` | Formats to cents and parses that result back to a float. | Keeps computed checkout totals as floats while removing ordinary small fractional-cent calculation residue. |
-| `totalCost(List<MenuItem> items)` | Rounds each unit price to float cents, adds the cents, and converts the result back to float dollars. | The cart and saved order use one calculation. It avoids ordinary cumulative dollar-addition errors such as 100 items at $99.99 becoming $9999.01. Float precision is still limited for very large amounts. |
-| `formatMoney(float amount)` | Rejects invalid amounts and returns a string with exactly two decimal places using `Locale.ROOT`. | Screens and saved prices use a consistent decimal point and do not show `$3.1` or a long float tail. |
-| `parseRating(String text)` | Parses decimal text such as `4.5`, then checks the range. | The CLI and saved rating lists can accept decimals and old integer-looking text such as `5`. |
-| `requireRating(float rating)` | Requires a finite value from 1 through 5. | The order, driver, and input parsing share the same rule; a comparison alone would fail to reject NaN. |
+| `NumberUtil.parsePrice(String)` | Trims, parses a float, and checks it with `requirePrice()`. | Both interfaces and the file reader read prices the same way. |
+| `NumberUtil.requirePrice(float)` | Rejects negative, non-finite, or fraction-of-a-cent values. | Constructors follow the price rules even without a text field. |
+| `NumberUtil.roundMoney(float)` | Formats to cents and parses back to a float. | Removes small float leftovers from a computed amount. |
+| `NumberUtil.totalCost(List<MenuItem>)` | Adds each price as whole cents, then converts to dollars. | The cart and saved order use one calculation; 100 items at $99.99 total $9,999.00, not $9,999.01. |
+| `NumberUtil.sumMoney(float...)` | Adds any amounts as whole cents. | Subtotal + delivery fee + tip adds up to the cent. |
+| `NumberUtil.formatMoney(float)` | Returns two decimal places with a fixed locale. | Screens and files always show `3.10`, never `3.1` or a long tail. |
+| `NumberUtil.parseRating(String)` / `requireRating(float)` | Read and check a 1-5 rating, decimals allowed. | One rule for orders, drivers, stores, and input. |
+| `TextUtil.clean(text, max, label, allowBlank)` | Trims and checks length; rejects `|` and line breaks. | Store names, cuisines, descriptions, and reviews can't break the saved file format. |
 
-## User
-
-`User` is abstract. An account is created as an `Admin`, `Customer`, or `Driver`.
-Those subclasses share the account information and password-checking code.
+## User and the four roles
 
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `User(username, passwordHash, email)` | Normalizes the username, checks the saved password hash, and validates the email. | Every role starts with a valid common account record. The constructor takes a hash, not a plaintext password. |
-| `login(String password)` | Asks `PasswordUtil.matches()` whether the supplied password matches this account. | Password comparison stays behind the account API; callers do not need to inspect its hash. |
-| `getUsername()` | Returns the account's fixed username. | Orders and file records use this value as their account identifier. |
-| `getEmail()` | Returns the current email. | Profile screens can display it without exposing the field directly. |
-| `getPasswordHash()` | Returns the hash with package access. | Persistence needs to save it, but it is not part of the public dashboard API. |
-| `setPasswordHash(String passwordHash)` | Replaces the stored hash. | This is a package helper; the current profile-change flow instead constructs and saves a replacement user object. It is not a dashboard action. |
-| `setEmail(String email)` | Checks a basic email pattern and rejects saved-field separators or whitespace. | Keeps malformed profile text out of the account files. This is a basic format check, not proof that an address exists. |
-| `normalizeUsername(String username)` | Checks length/characters, trims, and lowercases using a fixed locale. | `CUSTOMER` and `customer` resolve to the same account and cannot become duplicate usernames. |
-| `getRole()` | Abstract method implemented by each role. | The shared `User` type can report which dashboard and user file apply to its actual subclass. |
-| `viewOptions()` | Abstract method implemented by each role. | The CLI calls one method through a `User` variable and receives different menus through polymorphism. |
+| `User(username, passwordHash, email)` | Normalizes the username, checks the hash, validates the email. | Every role starts as a valid account; the constructor takes a hash, never a password. |
+| `login(String password)` | Asks `PasswordUtil.matches()` whether the password fits the hash. | The hash stays private. |
+| `getUsername()` / `getEmail()` | Return the account's details. | Orders and files use the username as the account's key. |
+| `getPasswordHash()` / `setPasswordHash()` | Package-level access to the hash. | Only the file manager and profile flow need it. |
+| `setEmail(String)` | Checks a basic email pattern. | Keeps bad profile text out of the files. |
+| `normalizeUsername(String)` | Checks 3-30 safe characters and lower-cases. | `CUSTOMER` and `customer` are the same account. |
+| `getRole()` / `viewOptions()` | Abstract; each role implements them. | Polymorphism: one `User` variable gives four different menus. |
+| `Admin`, `Customer` | Pass account data to `User` and print their own options. | The admin menu covers stores, orders, users, drivers, and reports; the customer menu covers browsing, ordering, rating, cancelling, searching, and reordering. |
 
-## Admin and Customer
-
-| Class and method | What it does | Why we use it |
-| --- | --- | --- |
-| `Admin(username, hash, email)` | Calls the shared user constructor. | Reuses account validation while creating an admin object. |
-| `Admin.getRole()` | Returns `Admin`. | Selects the admin dashboard, role checks, and admin persistence file. |
-| `Admin.viewOptions()` | Prints menu management, all orders, account creation, drivers, profile, activity, and logout choices. | Keeps the admin CLI menu with its role. The backend still checks permission for each action. |
-| `Customer(username, hash, email)` | Calls the shared user constructor. | Reuses validation while creating a customer object. |
-| `Customer.getRole()` | Returns `Customer`. | Selects customer actions and the customer persistence file. |
-| `Customer.viewOptions()` | Prints ordering, history, rating, cancellation, profile, activity, and logout choices. | Customers see choices relevant to their own orders. |
-
-## Driver
-
-The deque stores ratings oldest first. The priority queue uses `compareTo()`
-to put the highest average first. A driver with no ratings starts at zero.
+### Driver
 
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `Driver(username, hash, email)` | Initializes the account with an empty rating list and available state. | New drivers can enter the pool without special rating records. |
-| `getRole()` | Returns `Driver`. | Chooses the driver interface and file. |
-| `viewOptions()` | Prints delivery, rating-history, profile, activity, and logout options. | Keeps driver CLI choices distinct from customer ordering actions. |
-| `getAvailability()` | Returns whether the driver can take an order. | Assignment and the admin driver list need the same state. |
-| `setAvailability(boolean)` | Changes that state. | The backend marks a driver busy after assignment and free after completion or cancellation. |
-| `getAverageRating()` | Returns the stored float average. | Driver priority and the rating screen can read the result without recalculating it separately. |
-| `getRatings()` | Returns a new deque containing the ratings. | A caller cannot remove a real rating by changing the returned list. |
-| `addRating(float)` | Validates a rating, drops the oldest at the ten-rating limit, adds the newest, and recalculates. | Encapsulates the deque rule. The normal backend rating flow uses a proposed snapshot instead so the order event can be saved before changing the driver. |
-| `restoreRatings(Deque<Float>)` | Validates the size and every value, replaces the list, and recalculates. | Startup and successfully saved rating events can rebuild the same driver state. |
-| `calculateAvgRating()` | Sums at most ten float ratings and divides by their count; returns zero through the stored field for an empty list. | Keeps the average consistent with exactly the retained ratings. |
-| `compareTo(Driver other)` | Uses `Float.compare(other.averageRating, averageRating)`, then username for ties. | Java's priority queue returns its smallest comparison value. Reversing the rating comparison makes the highest average come out first; usernames make ties predictable. |
+| `Driver(username, hash, email)` | Starts available with no ratings. | New drivers can join the pool right away. |
+| `getAvailability()` / `setAvailability(boolean)` | Read or change whether the driver can take an order. | Dispatch marks drivers busy and free. |
+| `getFreeSince()` / `setFreeSince(long)` | When the driver last became free (a counter). | Equal-rated drivers take turns: whoever waited longest goes first. |
+| `getAverageRating()` / `getRatings()` / `hasRatings()` | Read the rolling window (copies only). | Screens can't change real ratings. |
+| `previewRating(float)` | Shows what the window would be after one more rating. | The order line saves the new snapshot before the driver changes. |
+| `addRating(float)` / `restoreRatings(Deque)` | Add one rating or load a saved list. | Keeps the 10-rating rule in one place (`RatingHistory`). |
+| `compareTo(Driver)` | Higher average first, then lower `freeSince`, then username. | Java's `PriorityQueue` returns the smallest element, so reversing the rating comparison puts the best driver at the head. |
+
+### Store
+
+| Method | What it does | Why we use it |
+| --- | --- | --- |
+| `Store(...)` | Checks the store name, cuisine, and delivery fee ($0-$50). | A store can't be saved with bad public details. |
+| `getStoreName()` / `getCuisine()` / `getDeliveryFee()` | Public details. | Shown on store cards and added at checkout. |
+| `isOpen()` / `setOpen(boolean)` | The owner's open/closed switch. | Closed stores can be browsed but not ordered from. |
+| `isActive()` / `setActive(boolean)` | Admin approval or suspension. | Unapproved stores are hidden from customers. |
+| `isAcceptingOrders()` | Open and approved. | One check for "can a customer order here". |
+| `getAverageRating()` / `getRatingCount()` / `addRating(float)` | The store's 20-rating window. | Customers see "Rated 4.5 / 5 (12)". |
+| `withDetails(hash, email, name, cuisine, fee)` | Copies the store with new details, keeping hours, approval, and ratings. | Profile and settings changes build a replacement and save it before using it. |
+
+### RatingHistory
+
+| Method | What it does | Why we use it |
+| --- | --- | --- |
+| `RatingHistory(capacity)` | An empty window of a fixed size. | Drivers keep 10, stores keep 20. |
+| `add(float)` | Drops the oldest at capacity, adds the newest, recalculates. | O(1) deque operations at both ends. |
+| `restore(Deque)` | Replaces the window with checked saved values. | Restart rebuilds the same state. |
+| `preview(float)` | Returns the next window without changing this one. | Save first, then change memory. |
+| `getRatings()` / `getAverage()` / `size()` / `isEmpty()` | Read the window. | Copies keep the real data safe. |
 
 ## MenuItem and Menu
 
-`MenuItem` is immutable. Replacing a menu price creates a new item, so old
-orders can keep their original item objects and checkout prices.
-
-| Class and method | What it does | Why we use it |
+| Method | What it does | Why we use it |
 | --- | --- | --- |
-| `MenuItem(name, float price)` | Validates the name and price, then stores both final fields. | Stops bad prices and text that could break the saved record format. |
-| `MenuItem.getName()` | Returns the display name. | The menu, cart, and history can identify food without changing it. |
-| `MenuItem.getPrice()` | Returns the float unit price. | Totals use the value that belongs to that item snapshot. |
-| `Menu.addMenuItem(MenuItem)` | Adds an item under its lowercase name and rejects duplicates. | A hash map gives direct lookup and prevents differently capitalized duplicate foods. |
-| `Menu.updateMenu(MenuItem)` | Requires an existing item and replaces its current menu entry. | An update cannot accidentally become an add, and existing order snapshots stay intact. |
-| `Menu.removeMenuItem(String)` | Checks existence, then removes the normalized key. | Removed food disappears from future ordering, while old orders still retain their items. |
-| `Menu.getItem(String)` | Looks up a trimmed, lowercase name or throws a useful error. | Backend ordering can validate each selected food using one consistent lookup. |
-| `Menu.getItems()` | Returns a separate, alphabetically sorted list. | Screen and file ordering are stable even though a hash map itself has no display order. |
-| `Menu.contains(String)` | Checks a trimmed, lowercase name against the map. | "Order again" can say exactly which old item is no longer sold before placing anything. |
-| `Menu.search(String)` | Returns the alphabetical items whose names contain the keyword, ignoring capitalization. A blank keyword matches everything. | Customers can find food quickly once the menu grows. |
-| `Menu.getItemsByPrice()` | Returns the alphabetical list re-sorted by price with a stable sort. | Price ties stay in name order, so the "Sort by price" view is predictable. |
-| `Menu.size()` | Returns the number of items. | Lets callers check the menu size without copying and sorting it. |
+| `MenuItem(name, price)` / `MenuItem(name, price, description, available)` | Checks the name, price, and description, then stores final fields. | Bad text or prices never reach a file. |
+| `getName()` / `getPrice()` / `getDescription()` / `isAvailable()` | Read the item. | Immutable, so orders can keep checkout items safely. |
+| `withAvailability(boolean)` | Returns a copy marked sold out or available. | Changing availability replaces the item instead of mutating it. |
+| `Menu.addMenuItem(MenuItem)` | Adds under the lower-case name; rejects duplicates. | A hash map gives direct lookup and blocks "Fries" vs "FRIES". |
+| `Menu.updateMenu(MenuItem)` | Replaces an existing item. | An update can't turn into an add. |
+| `Menu.removeMenuItem(String)` / `getItem(String)` / `contains(String)` | Remove, find, or test by name. | One consistent, case-insensitive lookup. |
+| `Menu.getItems()` | A sorted copy by name. | A hash map has no display order. |
+| `Menu.search(String)` | Items whose names contain the keyword. | Customers find food quickly. |
+| `Menu.getItemsByPrice()` | A stable sort by price. | Equal prices stay in name order. |
+| `Menu.size()` | Item count. | Avoids copying the menu just to count it. |
 
 ## Order
 
-The normal state path is `PLACED → ACCEPTED → IN_PROGRESS → DELIVERED`.
-Placed and accepted orders can instead become cancelled. A rating of zero
-means not rated; an actual submitted rating must be from 1 to 5.
+An order has a delivery `Status` (`PLACED`, `ACCEPTED` = driver assigned,
+`IN_PROGRESS` = picked up, `DELIVERED`, `CANCELLED`) and a `Kitchen` status
+(`NEW`, `PREPARING`, `READY`, `REJECTED`).
 
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `Order(number, customer, items)` | Creates a placed order with no assigned driver and no rating. | New orders always start in the same valid state. |
-| `Order(number, customer, items, status, driver, float rating)` | Restores or copies an order after checking IDs, item count, rating, and driver/status consistency. | Corrupt file data and invalid copies cannot silently enter the live system. |
-| `getOrderId()` | Returns the unique order number. | Buttons, CLI prompts, and log updates refer to a stable identifier. |
-| `getCustomer()` | Returns the owning customer's username. | The backend can check ownership without exposing a mutable customer object. |
-| `getItems()` | Returns a separate list of immutable menu items. | Screens can inspect checkout contents without changing the real order. |
-| `getStatus()` | Returns the current enum state. | Available actions can be based on a fixed set of states instead of arbitrary strings. |
-| `getDriver()` | Returns the driver's username, or an empty string if none was assigned. | History and ownership checks can retain the assignment even after cancellation. |
-| `getRating()` | Returns the saved float rating, or zero. | The UI knows whether to show a rating or offer the rating action. |
-| `calculateTotalCost()` | Passes snapshot unit prices to the shared float-cent total calculation. | Changing today's menu does not change what an earlier customer ordered at checkout. |
-| `copy()` | Constructs a separate order with the same values. | The system can validate and save a proposed change before replacing its in-memory order. |
-| `assignDriver(String)` | Requires placed status, stores a normalized driver, and changes to accepted. | An already assigned or completed order cannot be assigned a second time. |
-| `startDelivery()` | Requires accepted status and changes to in progress. | A driver cannot start a waiting, cancelled, or completed order. |
-| `completeDelivery()` | Requires in-progress status and changes to delivered. | Completion cannot skip the delivery-start step. |
-| `canCancel()` | Returns true for placed or accepted status. | The UI and model use the same cancellation eligibility rule. |
-| `cancel()` | Checks eligibility and changes to cancelled without erasing the assigned driver. | Customers can cancel before delivery starts while preserving useful history. Driver availability is handled by the backend. |
-| `rate(float)` | Requires delivered status, rejects a second rating, and validates the new value. | Only completed deliveries receive one valid customer rating. |
-| `requireStatus(Status)` | Throws when the current state differs from the required state. | State transitions share a clear guard and error message. |
+| `Order(num, customer, store, items, fee, tip)` | A new `PLACED` / `NEW` order. | New orders always start the same way. |
+| `Order(...all fields...)` | Restores or copies an order after checking that every field fits together (e.g. picked up means READY, ratings only when delivered, tip at most $100). | Corrupt file data can't enter the system. |
+| getters | Number, customer, store, items (copy), statuses, driver, ratings, review, fee, tip. | Screens read without changing anything. |
+| `getSubtotal()` / `calculateTotalCost()` | Food only; food + fee + tip. | The cart, the order, and reports agree to the cent. |
+| `getStatusLabel()` | "Waiting for store", "Preparing", "Ready for pickup", "On the way", "Delivered", "Cancelled", or "Rejected by store". | People see delivery-app wording, not enum names. |
+| `copy()` | A separate identical order. | Change a copy, save it, then replace the original. |
+| `confirmByStore()` / `markReady()` / `reject()` | The store's kitchen steps, each checking the current state. | Food can't be readied before it's confirmed. |
+| `assignDriver(String)` | `PLACED` to `ACCEPTED`. | An order can't get two drivers. |
+| `startDelivery()` | Needs `ACCEPTED` and `READY`. | Drivers can't pick up food that isn't ready. |
+| `completeDelivery()` | `IN_PROGRESS` to `DELIVERED`. | Delivery can't skip pickup. |
+| `canCancel()` / `cancel()` | Allowed only while the kitchen is `NEW`. | Customers can't cancel food that is already cooking. |
+| `rate(float)` / `rateStore(float, review)` | One driver rating and one store rating (with review) per delivered order. | No double rating; reviews are checked by `TextUtil`. |
 
 ## DeliverySystem
 
-This class owns the live user lookup, all orders, the waiting-order queue, and
-the ready-driver priority queue. Most UI/CLI actions should reach this class.
-
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `DeliverySystem(directory, startingMenu)` | Opens persistence, loads users/menu/orders, reconstructs waiting and busy states, builds the driver pool, and tries waiting assignments. | A restart should recover the same delivery state rather than starting a new demo. It also closes the lock if startup fails. |
-| `createUser(role, username, hash, email)` | Constructs the correct role subclass. | File loading and account creation use one role-to-class mapping. |
-| `login(username, password)` | Requires no current session, checks the normalized account and password, sets the current user/log actor, and records login. | Credentials and the saved role decide which dashboard opens. |
-| `logout()` | Records logout and clears the current user and activity actor. | Later actions cannot continue under the previous account. |
-| `getCurrentUser()` | Returns the current session's user. | The two interfaces can choose the correct role menu. |
-| `register(role, username, password, email)` | Allows public customer sign-up or admin-created accounts, checks uniqueness, hashes the password, saves a proposed user list, then adds the user. New drivers enter assignment. | Permission and persistence rules are enforced even outside the GUI. |
-| `changeInfo(email, newPassword)` | Builds a replacement user, preserves driver state, saves it, and updates the session and driver pool. | A failed save should not leave an unsaved profile change installed in memory. |
-| `getMenuItems()` | Requires login and returns sorted menu items. | Both interfaces read one current menu. |
-| `addMenuItem(name, float price)` | Requires admin, changes a copy, logs the request, saves, and installs the new menu. | Menu editing follows permissions and does not change the live menu before saving succeeds. |
-| `updateMenu(name, float price)` | Performs the same saved-copy flow for an existing price. | Old checkout snapshots remain separate from new menu prices. |
-| `removeMenuItem(name)` | Performs the saved-copy flow for a removal. | Removed items stop appearing in future orders without erasing history. |
-| `copyMenu()` | Builds another menu from the current immutable items. | Admin operations can be prepared and saved without immediately mutating the active menu. |
-| `placeOrder(foodNames)` | Requires a customer, validates 1–100 items and the next number, builds snapshots, saves a placed event, queues it, and tries assignment. Returns a copy. | FIFO acceptance, saved transaction history, and totals are handled together. |
-| `giveOrderToDriver()` | While both pools have entries, assigns the oldest waiting order to the best available driver, appends accepted state, removes both heads, and saves busy status. | The queue preserves received order; the heap selects driver priority efficiently. |
-| `getMyOrders()` | Returns order copies belonging to the current customer or assigned driver. | Customers and drivers cannot read unrelated orders through the dashboard API. |
-| `getAllOrders()` | Requires admin and returns copies of all orders. | The all-orders dashboard is an explicit admin capability. |
-| `getDrivers()` | Requires admin and returns sorted driver copies with their availability and ratings. | Admin display cannot accidentally modify the actual assignment pool. |
-| `cancelOrder(int id)` | Checks customer ownership, saves cancelled state, removes a waiting queue entry, and frees/reuses any assigned driver. | Cancellation must update persistence, queue membership, and availability together. |
-| `startDelivery(int id)` | Requires the assigned driver, changes a copy to in progress, appends it, and installs it. | One driver cannot start another driver's delivery. |
-| `completeDelivery(int id)` | Saves delivered state, returns the driver to the heap, saves driver status, and assigns the next waiting order. | Completing one order makes delivery capacity available again. |
-| `rateDriver(int id, float rating)` | Checks customer ownership and delivery state, builds the latest-ten rating snapshot, appends the rated order, restores driver ratings, and saves the driver. | The order log can recover the new rating even if a later driver-file save is interrupted. Available drivers are removed/reinserted so changed averages do not leave the heap stale. |
-| `getActivity()` | Requires login and loads activity allowed for that user. | Customers and drivers receive their own events; admins can inspect all roles. |
-| `searchMenu(String)` / `getMenuItemsByPrice()` | Require login and return a filtered or price-sorted menu. | Both interfaces search and sort with the same rules. |
-| `reorder(int id)` | Checks that the order belongs to the customer and that every item is still on the menu, then calls `placeOrder()` with the same item names. | Repeating a meal follows every normal ordering rule, waits in the same FIFO queue, and is charged today's prices. |
-| `getQueuePosition(int id)` | Walks the waiting queue from the front and returns the order's 1-based place, or 0 if it is not waiting. Customers may only ask about their own orders; admins may ask about any. | Customers can see how many orders are ahead of theirs. |
-| `getWaitingCount()` | Admin-only size of the waiting queue. | Shown on the report page and in the CLI report. |
-| `getSalesReport()` | Admin-only; logs the request and builds a `SalesReport` from every order. | Keeps report math in its own class and out of the screens. |
-| `getCompletedDeliveries()` | Driver-only count of delivered orders assigned to that driver. | Drivers see their delivery total next to their rating. |
-| `ownedOrder(id, driver)` | Finds an order and checks either its customer or driver against the session. | Ownership checks are shared by status, cancellation, and rating actions. |
-| `requireLogin()` | Rejects an action with no current account. | Backend actions cannot rely only on whether the login screen is visible. |
-| `requireRole(Class)` | Checks login and the current user's subclass. | Calling an admin/driver method directly cannot bypass role restrictions. |
-| `close()` | Closes the file manager. | Try-with-resources and window shutdown can release the data-folder lock. |
-
-## FileManager
-
-User and menu snapshots replace a file through a temporary file. Order and
-activity events append to their logs. These are not one database transaction;
-the app reports an I/O failure and closes, and startup replays completed order
-appends. It does not silently repair arbitrary malformed records.
-
-| Method | What it does | Why we use it |
-| --- | --- | --- |
-| `FileManager(directory, startingMenu)` | Creates the directory, opens and acquires a file lock, then checks/initializes files. | Two app processes must not overwrite the same data. Initialization failure releases the lock. |
-| `initializeFiles(Path)` | Creates demo files only if none of the six data files exist; reports a partly missing set. | Missing files in existing data should not be replaced with fresh demo accounts. |
-| `loadMenu()` | Reads the working menu and logs its load. | Startup uses persisted admin changes after the first run. |
-| `readMenu(Path)` | Skips comments, splits at the last comma, removes supported outer quotes, parses float prices, and reports file/line errors. | The starting and saved menu formats share one parser; quoted names beginning with `#` remain real food names. |
-| `saveMenu(Menu)` | Writes quoted names and two-decimal prices through `writeFile()`. | Menu names round-trip and saves do not rewrite old orders. |
-| `loadUsers()` | Reads all three role files, checks record fields and duplicate usernames, restores driver float ratings, and constructs subclasses. | Roles, credentials, and driver history survive restart in a single account lookup. |
-| `saveUsers(users, role)` | Writes one role's account snapshot, including driver availability and ratings. | Updating drivers does not require rewriting customer/admin files. Password hashes are saved instead of plaintext passwords. |
-| `loadOrders(users)` | Replays events by order ID, validates users/items/transitions, retains each latest state, and restores driver rating snapshots. | Appended history rebuilds active orders, FIFO order, ratings, and the next order number. |
-| `validateTransition(previous, next)` | Checks unchanged customer/items/prices, legal state progression, and unchanged drivers outside the initial assignment. | A modified or broken log cannot silently rewrite an order's identity or skip delivery steps. |
-| `appendOrder(order, ratings)` | Appends a full order snapshot, its float rating history, and two-decimal item prices; logs the successful save. | Each change is retained as a transaction event instead of replacing the entire order history. |
-| `parseRatings(String)` | Parses comma-separated float ratings in received order and enforces the range and ten-entry limit. | Old integer text and new decimal ratings load through the same parser. |
-| `formatRatings(Deque<Float>)` | Joins numeric ratings with commas, oldest first. | Saving retains exactly the order needed to replace the oldest rating later. |
-| `userFile(String role)` | Selects the filename for a recognized role. | File naming is kept in one place. |
-| `writeFile(name, text)` | Writes a temporary file, moves it over the target atomically when supported, logs success, and removes leftovers. | An incomplete snapshot should not replace the previous complete one while it is still being written. |
-| `badRecord(path, line, cause)` | Wraps a parsing failure in an IOException naming the file and line. | Saved-data problems become actionable messages instead of unexplained number-format exceptions. |
-| `setActor(User)` | Sets the role and username used for later log events, or system identity without a user. | Requests and file saves are attributed to their session. |
-| `log(event, details)` | Removes field-breaking bars/newlines from details and appends UTC time, actor, event, and details. | Activity is based on real operations and stays readable as one event per line. Callers avoid credentials. |
-| `loadActivity(User)` | Checks records, filters by user unless admin, and retains the latest 200 matching entries for display. | A screen stays bounded while the file retains the full history. |
-| `close()` | Releases the acquired lock and closes its channel. | Another app instance can use that data folder after this instance exits. |
+| constructor | Loads users, menus, and orders; rebuilds busy drivers and the confirmed-order queue; dispatches. | A restart continues exactly where the app stopped. |
+| `createUser(role, ...)` | Builds an `Admin`, `Customer`, or `Driver`. | One factory for loading and sign-up. |
+| `login()` / `logout()` / `getCurrentUser()` | Session handling, with activity logging. | Every action knows who is asking. |
+| `register(role, ...)` | Customers sign up publicly; admins create admins and drivers. A new driver joins the pool and dispatch runs. | Public sign-up can't create admins. |
+| `registerStore(...)` | Public sign-ups start unapproved; admin-created stores start approved. Creates an empty menu. | Matches a real merchant sign-up with platform approval. |
+| `changeInfo(email, password)` | Saves a replacement account, keeping driver or store state. | An empty password keeps the old one. |
+| `getStores()` / `getStore()` / `searchStores()` | Approved stores for customers, all stores for admins, and a store always sees itself. Search matches name, cuisine, or food. | Hidden stores stay hidden. |
+| `setStoreOpen()` / `updateStoreDetails()` | Store-only hours, name, cuisine, and fee. | The owner runs the store. |
+| `setStoreActive(username, active)` | Admin-only approve, suspend, or reinstate. | Admins police the platform but can't touch menus. |
+| `getMenuItems(store)` / `getMyMenu()` / `searchMenu()` / `getMenuItemsByPrice()` | Read a visible store's menu. | Both interfaces show menus the same way. |
+| `addMenuItem()` / `updateMenuItem()` / `updateMenu()` / `setItemAvailable()` / `removeMenuItem()` | Store-only changes to its own menu, saved before use. | Admins and other stores are refused. |
+| `placeOrder(store, items[, tip])` | Checks store and items, saves the order, waits for the store. | No driver is held before the store accepts. |
+| `reorder(id)` | Same store, items, and tip at today's prices. | Follows every normal ordering rule. |
+| `cancelOrder(id)` | Customer-only, before the store starts. | Matches the kitchen rule. |
+| `confirmOrder(id)` / `markOrderReady(id)` / `rejectOrder(id)` | Store-only kitchen steps; confirming adds the order to the dispatch queue. | Only the store that owns the order can change it. |
+| `dispatch()` | While there is a confirmed order and a free driver: oldest order to the best driver, save, mark busy. | The heart of automatic assignment. |
+| `markFree(driver)` / `freeDriverOf(order)` | Put a driver back with a new "free since" number. | Fair turns for equal ratings. |
+| `getQueuePosition(id)` / `getWaitingCount()` | Place in the driver line (1 = next) and the line's length. | Customers and stores see how long they'll wait. |
+| `startDelivery(id)` / `completeDelivery(id)` | Driver-only pickup and delivery; completing frees the driver and dispatches. | Drivers can only update their own orders. |
+| `getCompletedDeliveries()` / `getTipsEarned()` | Driver totals. | Shown on the ratings page. |
+| `rateDriver(id, rating)` | Saves the order with the new rating snapshot, then updates the driver and re-places them in the heap. | The heap never uses an old average. |
+| `rateStore(id, rating, review)` | Saves the rating and review, then updates the store's average. | Stores get feedback separate from drivers. |
+| `getMyOrders()` / `getAllOrders()` / `getDrivers()` | Role-filtered copies. | Customers, stores, and drivers only see their own orders. |
+| `getSalesReport()` / `getStoreReport()` | Admin platform report or one store's report. | Report math lives in `SalesReport`. |
+| `getActivity()` | The user's own activity (admins see everything). | Shows the real work behind each screen. |
+| `saveOrder()` / `ownedOrder()` / `belongsToCurrentUser()` / `requireLogin()` / `requireRole()` | Shared save and permission checks. | Every action goes through the same guards. |
+| `close()` | Releases the data-folder lock. | Lets the next launch open the folder. |
 
 ## SalesReport
 
-An immutable summary built once from a list of orders. Revenue counts only
-delivered orders, because cancelled or unfinished orders are not paid yet.
+| Method | What it does | Why we use it |
+| --- | --- | --- |
+| `SalesReport(List<Order>)` | One pass: status counts (`EnumMap`), items sold (`HashMap`, then sorted), deliveries per driver and food sales per store (`TreeMap`), fees, tips, average ratings, and reviews. Only delivered orders count as money. | One class serves the admin and every store. |
+| `getRevenue()` / `getDeliveryFees()` / `getTips()` / `getGrossSales()` | Food sales, fees, tips, and everything paid. | Stores earn food sales; fees and tips are listed apart. |
+| `getAverageOrderValue()` | Average food total per delivered order. | A simple health number. |
+| `getAverageRating()` / `getAverageStoreRating()` / counts | Driver and store averages. | The UI shows "-" before any rating. |
+| `getStatusCounts()` / `getCount(status)` | Orders per status. | Fills the status table. |
+| `getItemsSold()` / `getBestSeller()` | Best seller first. | Fills the items table and card. |
+| `getSalesByStore()` / `getDeliveriesByDriver()` / `getReviews()` | Per-store, per-driver, and review lists. | Admin tables and the store's review table. |
+
+All returned maps and lists are unmodifiable.
+
+## FileManager
 
 | Method | What it does | Why we use it |
 | --- | --- | --- |
-| `SalesReport(List<Order>)` | Counts every status in an `EnumMap`, item quantities in a `HashMap`, and deliveries per driver in a `TreeMap`; totals delivered revenue with `NumberUtil.totalCost()`; averages order value and ratings. | One pass over the orders produces every number the admin needs. |
-| `sortByCount(Map)` | Copies the item counts into a `LinkedHashMap` ordered from most to least sold, with names breaking ties. | The best seller is simply the first key, and tables keep that order. |
-| `getTotalOrders()` / `getRevenue()` / `getAverageOrderValue()` | Return the headline numbers. | Shown on the report cards and in the CLI. |
-| `getAverageRating()` / `getRatedOrders()` | Return the average rating and how many deliveries were rated. | The UI can show "-" instead of a misleading 0.00 before any rating. |
-| `getCount(Status)` / `getStatusCounts()` | Return one status count or all of them in workflow order. | Fills the "Order status" table. |
-| `getItemsSold()` / `getBestSeller()` | Return quantities with the best seller first, or that seller's name. | Fills the "Item sold" table and the "Best seller" card. |
-| `getDeliveriesByDriver()` | Returns completed deliveries per driver, alphabetically. | Fills the "Driver" table. |
-
-All returned maps are unmodifiable, so a screen cannot change the report.
+| constructor | Creates the folder, takes a lock, and seeds demo data on the first run. | Two copies of the app can't overwrite each other. |
+| `initializeFiles()` | Seeds the accounts, three stores (one waiting for approval), and their menus; refuses half-missing or old-format folders. | Missing data is never silently replaced. |
+| `readStartingMenu(Path)` | Reads the root `Menu.txt` (`name, price`, quotes allowed). | Seeds Main Street Grill. |
+| `loadMenus(users)` / `saveMenus(menus)` | Read and write `menus.txt` for every store. | One file for all store menus. |
+| `loadUsers()` / `parseUser()` / `saveUsers(users, role)` | Read and write the four account files, including driver and store fields. | Each role keeps its own file. |
+| `loadOrders(users)` | Replays the log, checks each change, restores driver rating snapshots, and rebuilds store ratings. | The log is the single source of truth for orders. |
+| `parseOrder()` / `validateTransition()` / `sameOrder()` | Build a snapshot, then accept it only if one real `Order` action turns the previous snapshot into it. | A skipped or impossible step is rejected. |
+| `appendOrder(order, ratings)` | Appends a full snapshot line. | Appending is safe and keeps history. |
+| `parseRatings()` / `formatRatings()` | Driver rating lists, oldest first. | Restores the same window order. |
+| `writeFile(name, text)` | Writes a temporary file, then moves it into place. | A crash can't leave half a file. |
+| `badRecord()` | Builds an error with the file name and line number. | Problems are easy to find. |
+| `setActor()` / `log()` / `loadActivity()` | Write and read `activity.txt`, filtered by user. | Never logs passwords or hashes. |
+| `close()` | Releases the lock. | Clean shutdown. |
 
 ## PasswordUtil and ActivityEntry
 
-| Class and method | What it does | Why we use it |
+| Method | What it does | Why we use it |
 | --- | --- | --- |
-| `PasswordUtil()` | Private constructor for static helpers. | There is no per-object password state to hold. |
-| `PasswordUtil.hash(password)` | Checks password length, generates a random salt, derives a hash, and includes the format/iteration count/salt in the saved string. | Different accounts using the same password do not need identical saved hashes. |
-| `PasswordUtil.matches(password, savedHash)` | Validates the saved format, derives using its salt, and compares hash bytes with `MessageDigest.isEqual()`. | Login compares derived results instead of storing or recovering plaintext passwords. |
-| `PasswordUtil.isValidHash(hash)` | Checks format, configured iteration count, Base64 data, salt size, and hash size. | Broken credential files are rejected while loading rather than failing unpredictably during login. |
-| `PasswordUtil.derive(password, salt)` | Uses PBKDF2WithHmacSHA256 with 120,000 iterations and clears the temporary password specification. | Hash creation and password checking use the same derivation parameters. |
-| `ActivityEntry(time, role, username, event, details)` | Stores one immutable activity record. | Table rows can read events without changing the log entry. |
-| `ActivityEntry.getTime()` | Returns its saved UTC time string. | The activity page can convert it to the local display time. |
-| `ActivityEntry.getRole()` | Returns its actor role. | Admins can distinguish system/customer/driver/admin events. |
-| `ActivityEntry.getUsername()` | Returns its actor name. | Filtering and display can identify whose request produced the entry. |
-| `ActivityEntry.getEvent()` | Returns its event label. | The screen distinguishes requests, reads, saves, logins, and other actions. |
-| `ActivityEntry.getDetails()` | Returns its descriptive message. | Users can see what changed without needing raw account-file contents. |
+| `hash(String)` | PBKDF2-HMAC-SHA256, 120,000 iterations, random 16-byte salt. | Files never contain passwords. |
+| `matches(password, hash)` | Re-derives and compares in constant time. | Doesn't leak timing hints. |
+| `isValidHash(String)` | Checks the saved format. | Broken user records are reported. |
+| `ActivityEntry` getters | Time, role, user, event, details. | One immutable activity row. |
 
 ## TerminalApp
 
-The terminal reads complete lines rather than mixing `nextInt()` and
-`nextLine()`. Whole-number parsing is only for IDs/menu counts; ratings and
-prices go through float parsing.
-
-| Method | What it does | Why we use it |
-| --- | --- | --- |
-| `TerminalApp(DeliverySystem)` | Stores the shared backend. | CLI and GUI operate under the same rules. |
-| `run()` | Loops over login/sign-up or the current role's options, dispatches choices, handles input errors, and exits on 0/end-of-input. | A normal invalid choice should return to the menu instead of ending the program. |
-| `adminOption(String)` | Routes menu changes, order viewing, account creation, driver viewing, and profile changes. | The admin menu has one place to translate choices into backend calls. |
-| `customerOption(String)` | Routes ordering, history, decimal ratings, cancellation, and profile changes. | Customers interact with their own orders through the same backend guards as the UI. |
-| `driverOption(String)` | Routes assigned-order display, start/complete actions, ratings, and profile changes. | Driver status updates follow the shared state machine. |
-| `showMenu()` | Prints sorted food names and two-decimal prices. | Customers see valid menu names to enter when ordering. |
-| `showReport(SalesReport)` | Prints the admin's revenue, averages, status counts, best sellers, and deliveries per driver (admin option 10). | The terminal version offers the same report as the desktop Reports page. |
-| customer options 7 and 8 | Search the menu, or repeat an earlier order by its number. | Same backend calls as the desktop search box and "Order again" button. |
-| `showOrders(List<Order>)` | Prints number, owner, items, state, formatted total, driver, and rating. | Customers/drivers/admins can understand order state using the backend-filtered list they receive. |
-| `addUser(String role)` | Collects username/password/email and calls registration. | Public and admin creation share the same prompt flow while backend permissions decide allowed roles. |
-| `changeProfile()` | Collects the new email and optional password. | An empty password field keeps the old password through the backend replacement flow. |
-| `read(String prompt)` | Prints a prompt and reads one complete line. | Text and numeric input use one predictable input boundary. |
-| `number(String prompt)` | Parses a whole-number order ID and translates bad text into a clear error. | Order IDs stay integer identifiers even though ratings and prices are floats. |
+| Method | What it does |
+| --- | --- |
+| `run()` | Login menu (log in, customer sign-up, store sign-up), then each role's numbered options until exit or end of input. |
+| `adminOption()` | Stores, approve, suspend, view a store's menu, all orders, add user or store, drivers, profile, report. |
+| `customerOption()` / `rateOrder()` | Browse, place an order (store, items, tip), history, rate driver and store, cancel, search, order again. |
+| `storeOption()` | Incoming orders, confirm, ready, reject, menu tools, open or close, store details, sales and reviews. |
+| `driverOption()` | Assigned orders, pick up, deliver, ratings, deliveries, and tips. |
+| `showStores()` / `showMenu()` / `showOrders()` / `showReport()` | Print lists, including each order's place in the driver line. |
+| `addUser()` / `addStore()` / `changeProfile()` / `read()` / `number()` | Shared prompts and input parsing. |
 
 ## DeliveryApp
 
-Swing callbacks run on its event-dispatch thread. The screen builds forms and
-tables, then delegates changes to the backend. It does not directly edit a
-user file or assign a driver itself.
-
-| Method | What it does | Why we use it |
-| --- | --- | --- |
-| `DeliveryApp(DeliverySystem)` | Sets up the frame, dimensions, dialog styling, close listener, and login screen. | The UI receives the already loaded backend and has one setup path. |
-| `showLogin()` | Builds the sign-in form, demo-account picker, and sign-up action. | Accounts enter the correct dashboard through actual login validation. |
-| `defaultSection()` | Selects Menu, Deliveries, or All orders for the current role. | Each role lands on its most useful page after login. |
-| `showDashboard(String selected)` | Rebuilds the sidebar/header, role navigation, notices, refresh action, and selected page. | All role screens share layout while their available pages differ. |
-| `subtitle(String section)` | Supplies the short explanation under a page title. | The screen can explain what users can do without duplicating labels in every layout method. |
-| `customerMenu()` | Creates food cards and Add buttons beside the cart. | Customers can compose quantities while the backend menu stays separate. |
-| `cartPanel()` | Shows quantities, line prices, formatted total, remove action, and checkout button. | The UI previews the proposed order and only submits the item list at checkout. |
-| `cartSize()` | Adds item quantities. | The cart label and item limit need the total number of items, not just distinct food names. |
-| `menuPrice(String name)` | Finds the selected item's current float price. | The cart can calculate its preview from the same menu being displayed. |
-| `adminMenu()` | Builds the admin food table and add/update/remove actions. | Menu edits are accessible through explicit admin controls. |
-| `editMenu(MenuItem existing)` | Displays an add/edit dialog, parses a float price, and calls the corresponding backend method. | One form supports both operations and shares price validation with the CLI. |
-| `ordersPage(String section)` | Builds the role-filtered order table, status/rating/cancel actions, selection rules, confirmations, and details dialog. | Actions correspond to the selected order's actual state; backend checks still enforce ownership. |
-| `orderSummary(List<Order>)` | Counts total, active, and delivered orders. | Customers, drivers, and admins get a quick summary based on the list they are allowed to see. |
-| `driversPage()` | Displays availability, float averages, and recent ratings for admins. | The admin can check assignment capacity without changing the pool directly. |
-| `ratingsPage()` | Displays the current driver's average and latest ratings. | Drivers can see which retained ratings determine their average. |
-| `accountsPage()` | Presents admin account-creation controls. | Creating driver/admin accounts stays separate from public customer sign-up. |
-| `activityPage()` | Loads allowed events, converts timestamps to local time, and builds the activity table; reports a read failure. | The screen shows actual backend/file operations instead of simulated network requests. |
-| `createAccount(boolean admin)` | Collects account fields and, for admins, a role; calls backend registration. | Shared form construction supports both public customer sign-up and admin-created roles. |
-| `changeProfile(String section)` | Collects updated profile information, saves through the backend, and refreshes the current page. | Role screens stay consistent after a successful account replacement. |
-| `attempt(Action)` | Runs a callback, displays validation/parse errors, and closes the app on persistence failure after releasing the lock. | Every button does not need its own repeated error-handling code. |
-| `selectedRow(JTable)` | Requires a selected row and converts its display index to the table-model index. | Sorting the table must not cause an action to target the wrong order. |
-| `itemNames(List<MenuItem>)` | Groups repeated food names into quantity labels. | History is easier to read than a long repeated list of identical names. |
-| `table(rows, columns)` | Creates a read-only, styled, sortable single-selection table. | Dashboard tables share behavior and users cannot bypass backend actions by editing a cell. |
-| `scroll(Component)` | Wraps content in a styled scroll pane. | Long menus and histories can remain usable in a laptop-sized window. |
-| `actions()` | Creates the button/action-row layout. | Repeated button rows keep consistent spacing. |
-| `vertical(Color, padding)` | Creates a padded vertical panel. | Sidebar/form/layout code can focus on content instead of repeating setup. |
-| `card(int padding)` | Creates a rounded content panel with padding. | Cards use the same background and border treatment. |
-| `addField(panel, label, field)` | Adds a field label and control to a form. | Login, account, profile, and price dialogs use consistent field spacing. |
-| `field()` | Creates and styles a normal text field. | Forms start with the same text-field appearance. |
-| `styleField(JTextField)` | Sets a text field's size/font/colors/border. | Password fields and normal fields can share styling. |
-| `button(text, background, foreground)` | Creates and styles a rounded button. | Enabled, hover, and focus behavior stays consistent across pages. |
-| `label(text, size, bold, color)` | Creates a label with the chosen shared font. | Text styling is centralized rather than scattered across every screen. |
-| `font(size, bold)` | Chooses the common UI font and weight. | Changing common typography does not require editing every label. |
-| `replaceContent(JPanel)` | Installs the new screen and refreshes layout/painting. | Navigation can swap a complete panel without creating a new top-level window. |
-| `writePreview(Path, section)` | Builds and lays out the real current screen, then paints it into an image. | Visual checks can render actual panels without bringing a window to the front. |
-| `layoutPreview(Container)` | Recursively lays out nested containers before rendering. | Offscreen components still need sizes/positions before they can paint correctly. |
-
-The UI also overrides a few Swing methods and declares a callback interface:
-
-| Callback/method | What it does and why |
+| Method group | What it does |
 | --- | --- |
-| `Action.run()` | Describes a button action that may throw I/O or parse errors, so `attempt()` can handle them centrally. |
-| `windowClosing(WindowEvent)` | Closes the delivery system when the window is closed, releasing its saved-data lock. |
-| `getTableCellRendererComponent(...)` in the order table | Sets readable status colors while keeping the status text visible. Selected rows retain their selection appearance. |
-| `isCellEditable(row, column)` | Always returns false, forcing changes through validated dashboard actions. |
-| `CardPanel()` | Makes the custom card transparent so rounded corners reveal the page background. |
-| `CardPanel.paintComponent(Graphics)` | Paints the rounded card/background/border before Swing paints its children. |
-| `RoundedButton(String)` | Keeps the button text and enables rollover state for custom painting. |
-| `RoundedButton.paintComponent(Graphics)` | Paints rounded enabled/disabled/hover states, keyboard focus, and centered text. |
-
-Newer desktop helpers: `menuToolbar()` builds the customer's search box,
-**Search** and **Clear** buttons, and the "Sort by name / Sort by price" choice;
-`reportsPage()` builds the admin **Reports** page with four summary cards and
-three tables; `rows(Map)` turns a name-to-count map into table rows. The
-customer's **My orders** page has an **Order again** button, and the order
-details show a waiting order's place in line. The driver's **My ratings** page
-shows how many deliveries they have completed.
-
-The `addActionListener` lambdas are the functions executed by clicks. They read
-the controls, call the matching backend method, set a notice, and refresh the
-page. The rating callback commits the spinner editor and converts its numeric
-value to a float, so a typed decimal is validated too. The cancellation callback
-asks for confirmation before calling `cancelOrder()`.
+| `showLogin()` | Sign-in form, demo picker, "New customer" and "Partner with us" buttons. |
+| `showDashboard()` / `page()` / `title()` / `subtitle()` | The sidebar for the role and the selected page. |
+| `customerStoresPage()` | Store search and store cards. |
+| `customerMenu()` / `menuToolbar()` / `addToCart()` / `cartPanel()` | Food cards with descriptions and sold-out state, search and sort, a one-store cart, fee, tip, and total. |
+| `ordersPage()` / `addOrderAction()` / `hint()` | One order table for all roles, with role-specific buttons enabled by rules on the selected order. |
+| `rateDialog()` / `showDetails()` / `orderSummary()` | Ratings and reviews, the full price breakdown, and summary cards. |
+| `storeMenuPage()` / `editMenu()` / `storeSettingsPage()` | The store's menu editor, sold-out switch, hours, and details. |
+| `adminStoresPage()` / `driversPage()` / `reportsPage()` / `accountsPage()` | Store approval, the driver pool in pick order, reports, and account creation. |
+| `ratingsPage()` / `activityPage()` | Driver rating, deliveries, tips, and the activity log. |
+| `createAccount()` / `createStore()` / `changeProfile()` | Account dialogs. |
+| `attempt()` | Shows input errors; on a file error, explains it and closes safely. |
+| `table()` / `scroll()` / `card()` / `button()` / `label()` and other helpers | Shared look and layout. |
+| `writePreview()` / `previewStore()` | Render the real screens to PNG for the docs and tests. |
 
 ## Tests, diagrams, and scripts
 
-These support the app rather than handling customer data during normal use.
-
-| File/function group | Purpose and reason |
+| File | Purpose |
 | --- | --- |
-| `ProjectTest.main()` and scenario methods | Exercise file-backed order flow, ratings, priority changes, restart FIFO, cancellations, save interruptions, activity retention, quoted menu names, float values, malformed files, locks, and invalid input. Each scenario uses its own temporary folder. |
-| `ProjectTest.open()` / `find()` | Open a test backend and look up an order by number without relying on list position. |
-| `ProjectTest.check()` / `equal()` / `fails()` / `CheckedAction.run()` | Count assertions, compare expected values, and verify an operation fails with the right exception. These are test helpers, not production rules. |
-| `TerminalFlowTest.main()` / `session()` | Launch separate CLI JVMs and a packaged JAR, feed input, collect output, enforce a timeout, and check restart/decimal-rating/cancellation behavior. Separate processes test real startup and shutdown. |
-| `TerminalFlowTest.check()` | Counts assertions and reports useful failures. |
-| `DesktopFlowTest.main()` / `runFlow()` / `floatCartFlow()` | Run real Swing button handlers on the event thread using temporary data without displaying a window. The float-cart scenario verifies both the displayed and placed total for 100 items at $99.99. |
-| `DesktopFlowTest.signIn()` / `field()` / `button()` / `table()` / `components()` | Find real visible controls and operate them, rather than changing private backend fields to simulate a click. |
-| `DesktopFlowTest.check()` | Counts UI behavior assertions. |
-| `UiPreview.main()` | Creates a temporary demo, renders login/role/activity screens, then removes the temporary data. |
-| `DiagramExport` constructor / `main()` | Build the model/app drawings and export the same content as PNG, SVG, and editable Excalidraw. |
-| `DiagramExport.box()` / `text()` / `edge()` | Draw class compartments, checked-size text, and association/inheritance arrows. |
-| `DiagramExport.shape()` / `quote()` / `save()` | Produce valid drawing elements, safely escape strings, and write the exported artifacts. |
-| `build_design_report.py` helpers | Convert design notes and compact class figures into the design PDF; the report is documentation, not a separate backend. |
-| `run.sh` / `run.bat` | Compile `src/*.java` and start `Main`, forwarding arguments such as `--cli`. |
-| `Start Delivery System.bat` / `Start Delivery System.command` | Double-click launchers. They compile and open the app when a JDK is installed, fall back to a prebuilt `CS233DeliverySystem.jar` when only a Java runtime is installed, and explain what to install when Java is missing. |
-| `package.bat` / `package.sh` | Optional. Use Java's `jpackage` tool to build a stand-alone app with its own Java runtime, so it runs on computers without Java. |
-| `build.sh` / `build.bat` | Compile and package the app with the starting menu beside its JAR. |
-| `test.sh` / `test.bat` | Compile source/tests and run backend/CLI checks; `--desktop` also runs offscreen UI checks and previews. |
-
-The backend test scenarios each have a specific job:
-
-| Scenario | Why it exists |
-| --- | --- |
-| `orderFlow()` | Follows all three roles through real ordering, delivery, permissions, menu edits, logging, and restart. |
-| `recentRatings()` | Checks that an eleventh rating replaces the oldest and the ten-rating average survives restart. |
-| `updatedDriverPriority()` | Checks that changing an available driver's average changes which driver is chosen next. |
-| `waitingAfterRestart()` | Checks restored FIFO order and assignment when another driver is registered. |
-| `acceptedCancellation()` | Checks ownership, cancellation before delivery starts, driver release/reassignment, and persisted history. |
-| `interruptedCancellationSave()` | Checks recovery when the cancellation append succeeds but the driver snapshot save fails. |
-| `interruptedDriverSave()` | Checks that order events restore busy state after an interrupted driver snapshot save. |
-| `activityHistory()` | Checks user filtering and the 200-entry display limit while older events remain on disk. |
-| `menuNamesAfterRestart()` | Checks food names beginning with `#` or containing quote marks. |
-| `floatValuesAfterRestart()` | Checks decimal ratings, float price totals, invalid numeric values, persistence, and driver priority. |
-| `invalidFiles()` | Checks that missing or malformed data is reported rather than reset. |
-| `fileLock()` | Checks that two copies cannot write the same folder and that closing releases the lock. |
-| `inputValidation()` | Checks names, prices, usernames, and order item limits at the model boundary. |
-
-The report builder's functions are separate from the app:
-
-| Function | What it does and why |
-| --- | --- |
-| `inline(text)` | Converts the small amount of Markdown in the design notes into safe ReportLab paragraph markup. Its nested `link(match)` creates the appropriate web or repository link. |
-| `box(...)` | Draws a compact class name, fields, and methods for a PDF figure. |
-| `arrow(...)` | Connects class boxes and distinguishes inheritance with a hollow triangle. |
-| `user_figure()` | Shows the shared User class and its three role subclasses. |
-| `order_figure()` | Shows menu items and the immutable item snapshots inside orders. |
-| `app_figure()` | Shows the interfaces, shared delivery rules, and persistence connections. |
-| `page_number(...)` | Adds consistent APA-style page numbering to generated report pages. |
-| `build_report()` | Reads `docs/design.md`, builds the paragraphs/tables/figures/references, and writes the design PDF. |
-
-## Useful places for breakpoints
-
-1. `DeliverySystem.placeOrder()`: inspect selected names, item snapshots, and the order number.
-2. `giveOrderToDriver()`: compare the order-queue head with the priority-queue head.
-3. `cancelOrder()`: watch the driver become available and take the next waiting order.
-4. `rateDriver()`: inspect the proposed float deque before and after dropping its oldest rating.
-5. `FileManager.appendOrder()`: compare the event written to disk with the order object.
-6. `loadOrders()`: restart and follow how multiple events produce one latest order state.
-
-Use the configured CLI debugger's integrated terminal for typed input. The VS
-Code Debug Console is useful for inspecting expressions, but it is not the
-terminal that `Scanner` reads.
+| `ProjectTest` | 246 file-backed checks: the full four-role flow, dispatch and fairness, ratings, stores, fees and tips, reports, cancellations and rejections, restarts, broken and old files, locking, and input rules. Helpers like `place()`, `prepare()`, `deliver()`, and `driverOf()` keep each scenario readable. |
+| `TerminalFlowTest` | 26 checks that run the real CLI and a packaged JAR in separate Java processes. |
+| `DesktopFlowTest` | 68 checks that click the real Swing buttons for every role without showing a window. |
+| `UiPreview` | Renders every role's main screens into `build/previews`. |
+| `DiagramExport` | Draws the class diagrams as PNG, SVG, and editable Excalidraw. |
+| `run.*` / `build.*` / `test.*` | Compile and run, build the JAR, or run the tests. |
+| `Start Delivery System.bat` / `.command` | Double-click launchers that compile and run, fall back to the JAR, and explain missing Java. |
+| `package.*` | Optional stand-alone build with its own Java runtime (`jpackage`). |

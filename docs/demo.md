@@ -1,102 +1,101 @@
 # Demo walkthrough
 
-Use a fresh data folder for the demo so the order numbers below start at 1.
-On Windows, run `.\run.bat --data-dir demo-1` (or
-`& ".\Start Delivery System.bat" --data-dir demo-1`). On a Mac, run
-`./run.sh --data-dir demo-1`. Pick another folder name if that one already
-has orders in it. Double-clicking **Start Delivery System** also works, but it
-uses the normal `data` folder.
+Use a fresh data folder so the order numbers below start at 1. On Windows run
+`.\run.bat --data-dir demo-1`; on a Mac run `./run.sh --data-dir demo-1`. Pick
+another folder name if that one already has orders. Double-clicking
+**Start Delivery System** also works, but it uses the normal `data` folder.
 
-## Place an order
+The sign-in screen has a demo account picker that fills in the username and
+password. Every store's password is `store123`.
 
-1. Sign in as `customer` with `customer123`. The demo account picker can fill
-   those in for you.
-2. Add one hamburger, one fries, and one drink. The total should be $15.47.
-3. Click **Place order**. The order should be accepted and assigned to `driver1`.
-4. Open **Activity**. Show the `placeOrder` request, the placed and accepted
-   appends to `orders.txt`, and the save to `drivers.txt`.
+## 1. Order from a store (customer)
 
-## Deliver it
+1. Sign in as `customer` / `customer123`. The **Stores** page shows Main Street
+   Grill and Sakura Sushi. Taco Fiesta is missing because it isn't approved yet.
+2. Type `roll` in the search box and click **Search**. Only Sakura Sushi is
+   left, because it sells a California Roll. Click **Clear**.
+3. Click **View menu** on Main Street Grill. Add one hamburger, one fries, and
+   one drink. The cart shows Food $15.47, delivery $0.00, and Total $15.47.
+4. Click **Place order**. Order #1 shows **Waiting for store**, with no driver
+   yet.
 
-1. Log out and sign in as `driver1` with `driver123`.
-2. Select order 1 and click **Start delivery**. Its status changes to in progress.
-3. Select it again and click **Mark delivered**.
-4. Show the driver Activity page and the status changes that were saved.
+## 2. Confirm and cook it (store)
 
-## Rate it
+1. Log out and sign in as `store` / `store123` (Main Street Grill).
+2. On **Orders**, select #1 and click **Confirm order**. It becomes
+   **Preparing** and `driver1` is assigned right away.
+3. Select it again and click **Mark ready**. It becomes **Ready for pickup**.
+4. Open **Activity** to show the `confirmOrder` request, the driver
+   assignment, and the appends to `orders.txt`.
 
-1. Log back in as `customer`.
-2. Open **My orders**, select order 1, and click **Rate delivery**.
-3. Give it a rating of 5 and save it.
-4. The order should now show 5/5. It cannot be rated a second time.
+## 3. Deliver it (driver)
 
-## Check the admin view
+1. Sign in as `driver1` / `driver123`.
+2. Select order 1 and click **Pick up order**. It becomes **On the way**. (Try
+   this before the store marks it ready: the button stays disabled.)
+3. Click **Mark delivered**.
 
-1. Sign in as `admin` with `admin123`.
-2. Show **All orders**, **Drivers**, and **Activity**. Driver 1 should be
-   available with an average of 5.00.
-3. Under **Menu**, change the hamburger price to 9.49.
-4. Go back to the old order. Its total should still be $15.47.
-5. Open Activity to show the menu update request and the save to `Menu.txt`.
-6. The Accounts page can create another driver, customer, or admin.
+## 4. Rate it (customer)
 
-## Show persistence
+1. Sign in as `customer`, open **My orders**, select order 1, and click
+   **Rate delivery**.
+2. Rate the driver 5, the store 4.5, and write a short review.
+3. The Rating column shows `5.0 / 4.5`. The order can't be rated again.
 
-Close the app and reopen it with the same `--data-dir demo-1` option. The order,
-its rating, the driver's average, the updated menu, and the activity log should
-still be there. The user files contain password hashes, not the passwords typed
-at login.
+## 5. Tips, fees, and one-store carts
 
-## Show FIFO assignment
+1. Open Sakura Sushi, switch the sort to **Sort by price**, and add Green Tea.
+2. Choose a **$2.00** tip. The total is $1.99 + $1.99 delivery + $2.00 tip = $5.98.
+3. Go to **All stores**, open Main Street Grill, and add something. The cart
+   starts over for that store and explains why: a cart holds one store's food.
 
-Place three more orders without completing any deliveries. The first two go
-to the two available drivers; the third stays placed while it waits. Finish the
-first driver's delivery. That driver should automatically get the waiting
-order. If several orders are waiting, the oldest one goes first.
+## 6. Run the store (store owner)
 
-## Show the data structures in the code
+1. Sign in as `store`. On **Menu**, click **Add item** to add food with a
+   description, select an item and click **Sold out / available**, or **Edit item**
+   to change its price.
+2. On **Store settings**, click **Close store**, then sign in as the customer
+   and see that the store can't take orders. Open it again.
+3. **Sales** shows food sales, orders delivered, the best seller, the store
+   rating, and every review.
 
-- `DeliverySystem.ordersQueue` is the FIFO queue.
-- `DeliverySystem.readyDrivers` and `Driver.compareTo()` choose the next driver.
-- `DeliverySystem.rateDriver()` drops the oldest rating when there are already
-  ten. `Driver.restoreRatings()` checks the stored list, and `calculateAvgRating()`
-  updates its average. The system also removes and reinserts an available driver
-  when that driver's priority changes.
-- `TerminalApp.run()` calls `User.viewOptions()` through the shared user type.
-  Each subclass supplies a different dashboard menu.
-- `FileManager.appendOrder()` appends the order history; `loadOrders()` restores it.
+## 7. Run the platform (admin)
 
-Run `./test.sh --desktop` or `.\test.bat --desktop` to check the complete flows,
-including eleven ratings replacing the oldest one. Those checks use temporary
-data and run the UI without opening a window.
+1. Sign in as `admin` / `admin123`.
+2. **Stores**: select Taco Fiesta and click **Approve / reinstate**. Customers
+   can see it now. **Suspend** hides a store again. **View menu** is read-only:
+   admins can't change a store's menu.
+3. **Drivers** lists free drivers in the order they'd be picked: highest
+   average first, then whoever has been free the longest.
+4. **Reports** shows food sales, fees and tips, best sellers, orders by
+   status, sales by store, and deliveries by driver.
+5. **Accounts** creates customers, drivers, admins, or approved stores.
 
-## Search, sort, and order again
+## 8. Show the driver queue and fairness
 
-1. As `customer`, type `burger` in the search box on the **Menu** page and
-   click **Search**. Only the hamburger card is left. Click **Clear**.
-2. Change "Sort by name" to "Sort by price". The drink ($2.49) comes first.
-3. Open **My orders**, select order 1, and click **Order again**. A new order
-   with the same items is placed at today's prices. If the admin changed the
-   hamburger price, the new order uses the new price and order 1 keeps its
-   old total.
-4. If every driver is busy, select the waiting order and click
-   **View order details** to see its place in line.
+1. As the customer, place three quick orders at Main Street Grill.
+2. As the store, confirm all three. The first two get `driver1` and `driver2`;
+   the third waits. In **My orders**, **View order details** shows it is
+   "#1 in line".
+3. When either driver delivers, the waiting order is assigned to them
+   automatically.
 
-In the terminal version, customer option 7 searches the menu and option 8
-repeats an order.
+## 9. Show persistence
 
-## Show the sales report
+Close the app and start it again with the same `--data-dir`. Orders, kitchen
+and delivery statuses, ratings, reviews, store details, sold-out items, and
+approvals are all restored. `orders.txt` shows one line per change.
 
-Sign in as `admin` and open **Reports**. The cards show revenue from delivered
-orders, the average delivered order, the best seller, and the average rating.
-The tables list items sold (best first), orders in each status, and deliveries
-per driver. In the terminal version, this is admin option 10.
+## Where the data structures are in the code
 
-## Cancel an order
+- `DeliverySystem.dispatchQueue` is the FIFO queue of confirmed orders.
+- `DeliverySystem.readyDrivers` plus `Driver.compareTo()` pick the next driver.
+- `RatingHistory` is the rolling window used by `Driver` and `Store`.
+- `Menu.menu` is the hash map from food name to `MenuItem`.
+- `SalesReport` uses an `EnumMap`, a sorted `LinkedHashMap`, and `TreeMap`s.
+- `TerminalApp.run()` calls `User.viewOptions()` through the shared `User` type.
 
-As a customer, place an order and open **My orders**. Select its row and click
-**Cancel order**. Both waiting and accepted orders can be cancelled before the
-driver clicks **Start delivery**. The cancelled order stays in history. Its
-assigned driver becomes available and takes the oldest waiting order, if one
-is waiting. In the terminal version, use customer option 5 and enter the order
-number.
+The terminal version does the same steps through numbered options: customer
+2 (place order, with store and tip), store 2 and 3 (confirm, mark ready),
+driver 2 and 3 (pick up, deliver), customer 4 (rate driver and store), and
+admin 2 (approve a store) and 10 (sales report).
