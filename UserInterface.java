@@ -410,10 +410,11 @@ public class UserInterface {
             if (o.getOrderId() == orderId) {
                 targetOrder = o;
                 break;
-            } else {
-                System.out.println("=!= No Matching Order");
-                return;
-            }
+            } 
+        }
+        if (targetOrder == null){
+            System.out.println("=!= No Matching Order");
+            return;
         }
         // Now we ask for the rating from 1-5 stars
         System.out.print("Enter rating (1 to 5 stars): ");
@@ -425,7 +426,8 @@ public class UserInterface {
         // Now set the rating for the driver and the order
         targetOrder.setRating(rating);
         deliverySystem.getDriver(targetOrder.getDriver()).addRating(rating);
-
+        deliverySystem.insertDriverIntoReadyStack(deliverySystem.getDriver(targetOrder.getDriver()));
+        
         fileManager.saveOrders();
         System.out.println("=== Rated driver " + targetOrder.getDriver() + " " + rating + " stars.");
     }
@@ -433,6 +435,8 @@ public class UserInterface {
     // LIST OF ALL GENERIC MENU METHODS
     private void UpdateInfo(User user){
         String originalname = user.getUsername();
+        String originalpassword = user.getPassword();
+        String orignalemail = user.getEmail();
         boolean r = true;
         System.out.println("=!= Updating user info, What would you like to change");
         while (r == true) {
@@ -487,6 +491,8 @@ public class UserInterface {
                     } else{
                         System.out.println("=!= Username taken, Please Try Again.");
                         user.setUsername(originalname);
+                        user.setPassword(originalpassword);
+                        user.setEmail(orignalemail);
                         break;
                     }
                 default: System.out.println("=!= Please try again with a valid number.");

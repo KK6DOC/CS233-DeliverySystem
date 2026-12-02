@@ -119,25 +119,30 @@ public class FileManager {
                     // Add order based on it
                     deliverySystem.addOrder(Integer.parseInt(item[0]), item[1], item[2], item[3], Double.parseDouble(item[4]), itemName, itemCost);
                     
-                    // First we need to get their availability and set it, so if they are enroute.
-                    if ( !item[2].equals("None") && item[3].equals("Enroute")) {
-                        deliverySystem.getDriver(item[2]).setAvailability(false);
+                    // First we need to get their availability and set it based on order status.
+                    Driver assignedDriver = deliverySystem.getDriver(item[2]);
+                    if (assignedDriver != null && !item[2].equals("None")) {
+                        if (item[3].equals("Enroute")) {
+                            assignedDriver.setAvailability(false);
+                        } else if (item[3].equals("Delivered")) {
+                            assignedDriver.setAvailability(true);
+                        }
                     }
-                    // Next We have to add all the ratings to the drivers
-                    if ( !item[2].equals("None") && !item[3].equals("Enroute") && Double.parseDouble(item[4]) > 0.0 ){
-                        deliverySystem.getDriver(item[2]).addRating(Double.parseDouble(item[4]));
+                    // Next we add ratings for completed orders
+                    if (assignedDriver != null && !item[2].equals("None") && !item[3].equals("Enroute") && Double.parseDouble(item[4]) > 0.0) {
+                        assignedDriver.addRating(Double.parseDouble(item[4]));
                     }
-                    // Finally sort and load all ready drivers.
-                    deliverySystem.initalize();
                 }
+                // Finally sort and load all ready drivers.
                 Debug.info("Orders and Drivers loaded ");
-
+                
             } catch (IOException e) {
                 Debug.error("Orders.txt BORK " + e.getMessage());
             }
         } else {
             Debug.error("No orders file ");
         }
+        deliverySystem.initalize();
     }
 
     public void saveMenu(){

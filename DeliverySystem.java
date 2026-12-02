@@ -44,8 +44,9 @@ public class DeliverySystem {
     public void addOrder(int orderNum, String customer, ArrayList<String> foodNames, ArrayList<Double> foodCost){
         // Add order for new orders, presets driver to none, and status to pending
         // Adds both to all order, and queue
-        allOrders.add(new Order(orderNum, customer, foodNames, foodCost));
-        ordersQueue.add(new Order(orderNum, customer, foodNames, foodCost));
+        Order order = new Order(orderNum, customer, foodNames, foodCost);
+        allOrders.add(order);
+        ordersQueue.add(order);
         // Finally if there is any drivers avaiable it will assign it to them.
         assignOrdersToDrivers();
     }
@@ -130,6 +131,10 @@ public class DeliverySystem {
     }
 
     public void insertDriverIntoReadyStack(Driver driver) {
+        if (!driver.getAvailability()) {
+            return;
+        }
+        readyDriverNames.remove(driver.getUsername());
         // New temp stack for higher rated drivers
         Stack<String> tempStack = new Stack<>();
         // Move drivers in the with a higher rating into new stack so they stay above
