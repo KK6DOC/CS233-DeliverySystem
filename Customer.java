@@ -4,5 +4,5 @@ public class Customer extends User {
         super(username, password, email);
         this.role = "Customer";
     }
-    
+    // No other related information needed (all in database)
 }

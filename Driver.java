@@ -2,43 +2,58 @@ import java.util.*;
 
 public class Driver extends User {
 
+    // Data of the loaded driver
     private boolean availability;
     private LinkedList<Double> ratings;
     private double averageRating;
 
-    // Creates driver object
+    // Creates driver object and initialized data
     public Driver(String username, String password, String email) {
         super(username, password, email);
         this.role = "Driver";
+        this.availability = true;
+        this.ratings = new LinkedList<>();
+        this.averageRating = 0.0;
     }
-
+    // Availiability methods
     public boolean getAvailabiliy(){ return availability; }
-
     public void setAvailabiliy(boolean availability){ this.availability = availability; }
 
+    // Rating methods
     public double getAverageRating(){
         calculateAvgRating();
         return averageRating;
     }
 
-    public LinkedList<Double> getRatings(){ return ratings; }
+    public LinkedList<Double> getRatings(){ 
+        return ratings; 
+    }
 
-    // Adds the last 10 ratings an average
+    public void addRating(double newRating) {
+        ratings.addFirst(newRating);
+        calculateAvgRating();
+    }
+
     private void calculateAvgRating() {
         if (ratings == null || ratings.isEmpty()) {
+            // First chech if the list is empty and return 0.0 if it is
             averageRating = 0.0;
-            return;
-        }
-        double sum = 0;
-        int count = 0;
-        // Iterate though first 10 or whatever is less.
-        for (int i = 0; i < Math.min(10, ratings.size()); i++) {
-            if (ratings.get(i) != null) {
-                sum = sum + ratings.get(i);
-                count++;
+        } else if (ratings.size() < 10) {
+            // If the list is less, then add em all up and divide by size
+            double sum = 0.0;
+            for (Double r : ratings) {
+                if (r != null) {
+                    sum = sum + r;
+                }
             }
+            averageRating = sum / ratings.size();
+        } else {
+            // If the list is equal or more, then add just the first newest 10
+            double sum = 0.0;
+            for (int i = 0; i < 10; i++) {
+                sum = sum + ratings.get(i);
+            }
+            averageRating = sum / 10.0;
         }
-        // Check for divide by 0
-        averageRating = (count > 0) ? (sum / count) : 0.0;
     }
 }

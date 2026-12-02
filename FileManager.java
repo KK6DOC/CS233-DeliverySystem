@@ -162,5 +162,41 @@ public class FileManager {
             Debug.error("No users file ");
         }
     }
+
+    public void saveOrders(DeliverySystem deliverySystem) {
+        File file = new File(orderFile);
+        if (file.exists()) {
+            try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
+                for (Order order : deliverySystem.getAllOrders()) {
+                    StringBuilder sb = new StringBuilder();
+                    sb
+                    .append(order.getOrderId()).append("|")
+                    .append(order.getCustomer()).append("|")
+                    .append(order.getDriver()).append("|")
+                    .append(order.getStatus()).append("|")
+                    .append(order.getRating());
+
+                    ArrayList<String> items = order.getItems();
+                    ArrayList<Double> costs = order.getCost();
+                    
+                    for (int i = 0; i < items.size(); i++) {
+                        double cost = (i < costs.size()) ? costs.get(i) : 0.0;
+                        sb.append("|").append(items.get(i)).append("|").append(cost);
+                    }
+
+                    writer.write(sb.toString());
+                    writer.newLine();
+                }
+                Debug.info("Orders Saved ");
+            } catch (IOException e) {
+                Debug.error("Orders.txt BORK " + e.getMessage());
+            }
+        } else {
+            Debug.error("No orders file ");
+        }
+    }
+
+
+
 }
         

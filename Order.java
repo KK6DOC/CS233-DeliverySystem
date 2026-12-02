@@ -39,10 +39,10 @@ public class Order {
     public void setStatus(String status) { this.status = status; }
 
     public String getDriver() { return driverName; }
-    public void setDriver(String driverName) { this.status = driverName; }
+    public void setDriver(String driverName) { this.driverName = driverName; }
 
     public Double getRating() { return rating; }
-    public void setRating(String rating) { this.status = rating; }
+    public void setRating(Double rating) { this.rating = rating; }
     
     public double calculateTotalCost() {
         double total = 0.0;
