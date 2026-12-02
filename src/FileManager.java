@@ -19,14 +19,26 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Reads and writes every data file in one folder. Menu and user files are
- * rewritten in full through a temporary file and an atomic move, so a crash
- * never leaves a half-written file. Orders are stored as an append-only log:
- * each change adds a full snapshot line, and loading replays the log so the
- * latest snapshot of each order wins. While replaying, every change is checked
- * by running the same {@link Order} method the app would have used, so a log
- * that skips a step is rejected. A file lock stops two copies of the app from
- * editing the same folder at once.
+ * Everything that reads or writes our text files goes through here.
+ *
+ * <p>The files live in one data folder: menus.txt, stores.txt, customers.txt,
+ * drivers.txt, admins.txt, orders.txt, and activity.txt. Each line is one record,
+ * with fields split by "|".
+ *
+ * <p>A few things I did to keep the data safe:
+ * <ul>
+ *   <li><b>Whole-file saves are crash-safe.</b> Menus and users are written to a temp
+ *       file first and then moved over the real one in one step, so a crash can't
+ *       leave a half-written file.</li>
+ *   <li><b>Orders are a log.</b> Every change adds a new full line for that order
+ *       instead of editing old lines. On startup the log is replayed, and the last line
+ *       for each order is its current state.</li>
+ *   <li><b>The log is checked while replaying.</b> Each new line has to be something a
+ *       real {@link Order} method could have produced from the line before it. So if
+ *       someone edits orders.txt to jump from "placed" straight to "delivered", it gets rejected.</li>
+ *   <li><b>One copy at a time.</b> A lock file stops two copies of the app from
+ *       using the same folder and overwriting each other.</li>
+ * </ul>
  */
 public final class FileManager implements AutoCloseable {
     /** How many recent activity entries a dashboard shows. */
@@ -42,7 +54,9 @@ public final class FileManager implements AutoCloseable {
     private String actor = "system";
     private String actorRole = "System";
 
-    // Opens the data folder and keeps two copies of the app from editing it at once.
+    // Opens (or creates) the data folder and locks it. If another copy of the app already
+    // has it open, this throws instead of letting both write at the same time. On a brand
+    // new folder it also creates the demo data.
     public FileManager(Path directory, Path startingMenu) throws IOException {
         this.directory = directory.toAbsolutePath();
         Files.createDirectories(this.directory);
@@ -70,7 +84,13 @@ public final class FileManager implements AutoCloseable {
         }
     }
 
-    // Creates the demo accounts, stores, and menus only when none of the data files exist yet.
+    // Sets up a brand new data folder with demo accounts, three stores, and their menus.
+    //   - All files already there: nothing to do.
+    //   - It's an old single-restaurant folder (it has Menu.txt but no stores.txt): stop
+    //     with a clear message, since that data won't load.
+    //   - Only some files are there: stop, because something got deleted, and I don't
+    //     want to quietly replace real data with demo data.
+    //   - No files at all: create the demo data.
     private void initializeFiles(Path startingMenu) throws IOException {
         int existing = 0;
         for (String name : DATA_FILES) {
@@ -116,7 +136,7 @@ public final class FileManager implements AutoCloseable {
                 + "|store rating|delivery fee|tip|review|item count|name|price...\n");
     }
 
-    // Builds a demo menu from a few items.
+    // Quick helper to build a demo menu from a list of items.
     private static Menu starterMenu(MenuItem... items) {
         Menu menu = new Menu();
         for (MenuItem item : items) {
@@ -125,7 +145,9 @@ public final class FileManager implements AutoCloseable {
         return menu;
     }
 
-    // Reads the project's starting Menu.txt: one "name, price" per line, names optionally quoted.
+    // Reads the Menu.txt in the project folder (Main Street Grill's starting menu).
+    // Each line is "name, price", and the name can be in quotes. Lines starting with #
+    // are comments. If a line is bad, it says which line.
     private Menu readStartingMenu(Path path) throws IOException {
         Menu menu = new Menu();
         int lineNumber = 0;
@@ -152,7 +174,9 @@ public final class FileManager implements AutoCloseable {
         return menu;
     }
 
-    // Loads every store's menu; each line is store|name|price|available|description.
+    // Loads menus.txt into one Menu per store.
+    // Line format: store|name|price|available|description
+    // Every store starts with an empty menu, so a store with no food still has one.
     public LinkedHashMap<String, Menu> loadMenus(Map<String, User> users) throws IOException {
         LinkedHashMap<String, Menu> menus = new LinkedHashMap<>();
         for (User user : users.values()) {
@@ -188,7 +212,8 @@ public final class FileManager implements AutoCloseable {
         return menus;
     }
 
-    // Saves every store's menu without changing prices inside old orders.
+    // Writes all the menus back to menus.txt. Old orders aren't affected, since orders
+    // keep their own copies of items and prices.
     public void saveMenus(Map<String, Menu> menus) throws IOException {
         StringBuilder text = new StringBuilder("# store|name|price|available|description\n");
         for (Map.Entry<String, Menu> entry : menus.entrySet()) {
@@ -201,7 +226,8 @@ public final class FileManager implements AutoCloseable {
         writeFile("menus.txt", text.toString());
     }
 
-    // Loads all four user files into one username lookup.
+    // Loads admins, customers, drivers, and stores into one map by username.
+    // A username can only exist once across all four files.
     public LinkedHashMap<String, User> loadUsers() throws IOException {
         LinkedHashMap<String, User> users = new LinkedHashMap<>();
         for (String role : ROLES) {
@@ -226,7 +252,10 @@ public final class FileManager implements AutoCloseable {
         return users;
     }
 
-    // Turns one saved line into the right kind of user.
+    // Turns one line from a user file into the right object. Each role has its own number of fields:
+    //   admins/customers: username|hash|email
+    //   drivers:          username|hash|email|available|ratings
+    //   stores:           username|hash|email|store name|cuisine|fee|open|approved
     private User parseUser(String role, String[] parts) {
         int expected = switch (role) {
             case "Driver" -> 5;
@@ -248,7 +277,8 @@ public final class FileManager implements AutoCloseable {
         return user;
     }
 
-    // Reads "true" or "false" and rejects anything else.
+    // Reads exactly "true" or "false". Java's Boolean.parseBoolean would quietly treat
+    // a typo like "ture" as false, so this throws instead.
     private static boolean parseBoolean(String text) {
         if (!text.equals("true") && !text.equals("false")) {
             throw new IllegalArgumentException("Expected true or false.");
@@ -256,7 +286,7 @@ public final class FileManager implements AutoCloseable {
         return Boolean.parseBoolean(text);
     }
 
-    // Writes one role's file, including the extra fields drivers and stores need.
+    // Rewrites one role's file (like drivers.txt) from all the users of that role.
     public void saveUsers(Collection<User> users, String role) throws IOException {
         StringBuilder text = new StringBuilder("# username|password hash|email");
         if (role.equals("Driver")) {
@@ -284,7 +314,14 @@ public final class FileManager implements AutoCloseable {
         writeFile(userFile(role), text.toString());
     }
 
-    // Replays the order log, keeps each order's latest saved version, and rebuilds ratings.
+    // Reads orders.txt from top to bottom to rebuild every order.
+    // For each line it checks that:
+    //   - the customer, store, and driver all exist
+    //   - a new order number starts as PLACED / NEW and is bigger than the last one
+    //   - an update to an existing order is a valid next step (see validateTransition)
+    //   - a driver rating comes with the driver's full rating list, ending in that rating
+    // Store ratings get rebuilt by adding them again in order. For drivers, the last saved
+    // rating list wins. A bad line stops loading with its line number.
     public LinkedHashMap<Integer, Order> loadOrders(LinkedHashMap<String, User> users) throws IOException {
         LinkedHashMap<Integer, Order> orders = new LinkedHashMap<>();
         LinkedHashMap<String, Deque<Float>> ratingSnapshots = new LinkedHashMap<>();
@@ -338,7 +375,8 @@ public final class FileManager implements AutoCloseable {
         return orders;
     }
 
-    // Builds an order from the fields of one log line.
+    // Turns one orders.txt line into an Order. The item count is at index 12, followed by
+    // name|price pairs, so the field count has to match exactly.
     private Order parseOrder(String[] parts) {
         int count = Integer.parseInt(parts[12]);
         if (count < 1 || count > 100 || parts.length != 13 + count * 2) {
@@ -353,7 +391,10 @@ public final class FileManager implements AutoCloseable {
                 parts[5], Float.parseFloat(parts[6]), Float.parseFloat(parts[8]), parts[11]);
     }
 
-    // Accepts a saved change only if one real order action turns the previous snapshot into the next one.
+    // Checks that the change between two lines for the same order is valid.
+    // It tries every real Order action (assign driver, confirm, mark ready, ...) on a copy of
+    // the previous version. If one of them produces exactly the new line, it's accepted.
+    // That way the loader uses the same rules as the app, so I didn't have to write them twice.
     private void validateTransition(Order previous, Order next) {
         List<Consumer<Order>> actions = List.of(
                 order -> order.assignDriver(next.getDriver().isEmpty() ? "-" : next.getDriver()),
@@ -375,7 +416,7 @@ public final class FileManager implements AutoCloseable {
         throw new IllegalArgumentException("The saved order has an invalid change.");
     }
 
-    // Compares every saved field of two orders.
+    // True if every saved field of the two orders matches (items, statuses, driver, ratings, money).
     private static boolean sameOrder(Order first, Order second) {
         if (first.getItems().size() != second.getItems().size()) {
             return false;
@@ -397,7 +438,9 @@ public final class FileManager implements AutoCloseable {
                 && Float.compare(first.getTip(), second.getTip()) == 0;
     }
 
-    // Appends a full order snapshot each time an order is placed or updated.
+    // Adds one line to the end of orders.txt with the order's full current state.
+    // "ratings" is the driver's new rating list when this change is a driver rating, and empty otherwise.
+    // Adding to the end can't damage the lines that are already there.
     public void appendOrder(Order order, Deque<Float> ratings) throws IOException {
         StringBuilder text = new StringBuilder();
         text.append(order.getOrderId()).append('|').append(order.getCustomer()).append('|')
@@ -417,7 +460,8 @@ public final class FileManager implements AutoCloseable {
                 + ", total $" + NumberUtil.formatMoney(order.calculateTotalCost()) + ".");
     }
 
-    // Reads a driver's saved ratings in the order they were received.
+    // Reads a list of ratings like "5.0,4.5,3.0" (oldest first). Empty means none.
+    // Each one has to be 1 to 5, and there can be at most 10.
     private Deque<Float> parseRatings(String text) {
         Deque<Float> ratings = new ArrayDeque<>();
         if (!text.isEmpty()) {
@@ -433,7 +477,7 @@ public final class FileManager implements AutoCloseable {
         return ratings;
     }
 
-    // Joins ratings without changing their oldest-to-newest order.
+    // Writes ratings as "5.0,4.5,3.0", keeping them oldest first.
     private String formatRatings(Deque<Float> ratings) {
         StringBuilder text = new StringBuilder();
         for (float rating : ratings) {
@@ -445,7 +489,7 @@ public final class FileManager implements AutoCloseable {
         return text.toString();
     }
 
-    // Chooses the file for a user role.
+    // Which file each role is saved in.
     private String userFile(String role) {
         return switch (role) {
             case "Admin" -> "admins.txt";
@@ -456,7 +500,9 @@ public final class FileManager implements AutoCloseable {
         };
     }
 
-    // Replaces a text file only after its new contents have been written.
+    // Safe save: write everything to a temp file, then move it over the real file in one step.
+    // If the computer crashes halfway, the old file is still there in one piece.
+    // (A few file systems can't do a one-step move, so then it does a normal replace.)
     private void writeFile(String name, String text) throws IOException {
         Path temporary = Files.createTempFile(directory, name, ".tmp");
         try {
@@ -473,25 +519,30 @@ public final class FileManager implements AutoCloseable {
         }
     }
 
-    // Includes the file and line number when saved data cannot be read.
+    // Builds the error for a bad line, like "Cannot read orders.txt at line 12: ...",
+    // so whoever is fixing it knows exactly where to look.
     private IOException badRecord(Path path, int line, RuntimeException cause) {
         return new IOException("Cannot read " + path.getFileName() + " at line " + line + ": " + cause.getMessage(), cause);
     }
 
-    // Tags later file activity with the user who requested it.
+    // Remembers who is logged in so the activity log says who did each thing (null means the system).
     public void setActor(User user) {
         actor = user == null ? "system" : user.getUsername();
         actorRole = user == null ? "System" : user.getRole();
     }
 
-    // Records activity without saving credentials or full user-file contents.
+    // Adds one line to activity.txt: time|role|username|event|details.
+    // Any "|" or line break in the details gets replaced so it can't break the file.
+    // We never pass passwords or hashes in here.
     public void log(String event, String details) throws IOException {
         String safeDetails = details.replace('|', '/').replace('\n', ' ').replace('\r', ' ');
         String line = Instant.now() + "|" + actorRole + "|" + actor + "|" + event + "|" + safeDetails + "\n";
         Files.writeString(directory.resolve("activity.txt"), line, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
     }
 
-    // Returns recent activity, limited to the current user unless they are an admin.
+    // Reads the last 200 activity entries this user is allowed to see. Admins see everything,
+    // everyone else only their own. I used a deque so once it hits 200, the oldest drops
+    // off the front as new ones are added. That way the whole log never has to sit in memory.
     public ArrayList<ActivityEntry> loadActivity(User user) throws IOException {
         ArrayDeque<ActivityEntry> recent = new ArrayDeque<>();
         Path path = directory.resolve("activity.txt");
@@ -515,7 +566,7 @@ public final class FileManager implements AutoCloseable {
         return new ArrayList<>(recent);
     }
 
-    // Releases the data folder when the app closes.
+    // Releases the folder lock so the app can open this folder again later.
     @Override
     public void close() throws IOException {
         try {

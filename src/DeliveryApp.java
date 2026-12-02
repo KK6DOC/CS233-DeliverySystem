@@ -34,11 +34,20 @@ import javax.swing.UIManager;
 import javax.swing.table.DefaultTableModel;
 
 /**
- * The Swing desktop interface. Each of the four roles (customer, store, driver,
- * and admin) gets a sidebar with its own pages, and every button calls the
- * shared {@link DeliverySystem}, so the desktop app and the terminal app always
- * follow the same rules. Screens are rebuilt from the system's current data each
- * time a page is opened, which keeps the display in step with the saved files.
+ * The desktop window, built with Swing.
+ *
+ * <p>Each role gets its own sidebar of pages: customers get Stores, My orders, and
+ * Activity; stores get Orders, Menu, Sales, and Settings; drivers get Deliveries and
+ * My ratings; admins get everything about running the platform. The buttons don't
+ * have any rules of their own. They just call {@link DeliverySystem}, the same one
+ * the terminal version uses.
+ *
+ * <p>I kept the screen logic simple. Every time something changes, the whole page is
+ * rebuilt from the system's current data, so the screen can never show stale info.
+ *
+ * <p>The file is long, so it's split into sections: login, the dashboard frame,
+ * customer pages, order pages, store pages, admin pages, dialogs, and small helpers
+ * at the bottom that keep the styling the same everywhere.
  */
 public final class DeliveryApp extends JFrame {
     private static final long serialVersionUID = 1L;
@@ -59,14 +68,17 @@ public final class DeliveryApp extends JFrame {
     private String menuSearch = "";
     private String storeSearch = "";
     private boolean menuByPrice;
+    private boolean replacing;
 
     @FunctionalInterface
     private interface Action {
-        // Lets screen actions report file errors to the shared error handler.
+        // A button action that's allowed to throw IOException or ParseException.
+        // attempt() catches those and shows a message instead of crashing.
         void run() throws IOException, java.text.ParseException;
     }
 
-    // Sets up the desktop window and opens the login screen.
+    // Creates the window (1120x740, centered), sets the dialog fonts, and opens the sign-in screen.
+    // Closing the window lets go of the data folder so the app can be opened again.
     public DeliveryApp(DeliverySystem system) {
         super("CS233 Delivery System");
         this.system = system;
@@ -77,7 +89,7 @@ public final class DeliveryApp extends JFrame {
         setSize(1120, 740);
         setLocationRelativeTo(null);
         addWindowListener(new WindowAdapter() {
-            // Releases the saved-data folder when the window closes.
+            // Runs when the window's X is clicked: unlock the data folder.
             @Override
             public void windowClosing(WindowEvent event) {
                 try {
@@ -92,7 +104,9 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Login ----------------------------------------------------------
 
-    // Shows the sign-in form, demo accounts, and the customer and store sign-up buttons.
+    // The sign-in screen: username and password, sign-up buttons for customers ("New customer")
+    // and restaurants ("Partner with us"), and a demo picker that fills in a test account so
+    // nobody has to remember passwords during a demo.
     private void showLogin() {
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(BACKGROUND);
@@ -174,7 +188,8 @@ public final class DeliveryApp extends JFrame {
         replaceContent(root);
     }
 
-    // Opens the first useful page for the current user's role.
+    // Which page to open right after signing in: Stores for customers, Orders for stores,
+    // Deliveries for drivers, and All orders for admins.
     private String defaultSection() {
         User user = system.getCurrentUser();
         if (user instanceof Customer) {
@@ -188,7 +203,10 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Dashboard frame ------------------------------------------------
 
-    // Builds a sidebar and the selected role's page.
+    // Builds the whole dashboard: the green sidebar (this role's pages, My profile, Log out),
+    // the page title with a short explanation, any notice from the last action (like
+    // "Order #3 placed"), and the page itself. "selected" is which sidebar page to show.
+    // Every action calls this again, so the screen always shows fresh data.
     private void showDashboard(String selected) {
         User user = system.getCurrentUser();
         JPanel root = new JPanel(new BorderLayout());
@@ -283,7 +301,7 @@ public final class DeliveryApp extends JFrame {
         replaceContent(root);
     }
 
-    // Chooses the page body for a section.
+    // Picks which method builds the main area for the chosen sidebar page.
     private JPanel page(String selected, User user) {
         return switch (selected) {
             case "Activity" -> activityPage();
@@ -300,7 +318,8 @@ public final class DeliveryApp extends JFrame {
         };
     }
 
-    // Gives each page its heading.
+    // The big heading at the top of a page. Usually the page name, but a store menu shows
+    // the store's name and the customer's store list says "What are you craving?".
     private String title(String section) {
         if (section.equals("Store menu")) {
             return storeName(viewStore);
@@ -308,7 +327,7 @@ public final class DeliveryApp extends JFrame {
         return section.equals("Stores") && system.getCurrentUser() instanceof Customer ? "What are you craving?" : section;
     }
 
-    // Gives each page a short explanation of what the user can do there.
+    // The gray line under the heading that explains what you can do on that page.
     private String subtitle(String section) {
         return switch (section) {
             case "Stores" -> system.getCurrentUser() instanceof Admin
@@ -330,7 +349,7 @@ public final class DeliveryApp extends JFrame {
         };
     }
 
-    // Describes a store in one line: cuisine, rating, fee, and whether it is open.
+    // One-line summary of a store, like "Burgers · Rated 4.5 / 5 (2) · Free delivery · Open".
     private String storeLine(Store store) {
         String rating = store.getRatingCount() == 0 ? "New store"
                 : String.format(Locale.ROOT, "Rated %.1f / 5 (%d)", store.getAverageRating(), store.getRatingCount());
@@ -339,7 +358,8 @@ public final class DeliveryApp extends JFrame {
         return (store.getCuisine().isEmpty() ? "" : store.getCuisine() + "  ·  ") + rating + "  ·  " + fee + "  ·  " + state;
     }
 
-    // Returns a store's display name, or its username if the store is no longer visible.
+    // Gets a store's name for display. If the store was suspended (so this user can't
+    // look it up anymore), it falls back to the username so old orders still show something.
     private String storeName(String username) {
         try {
             return system.getStore(username).getStoreName();
@@ -350,7 +370,9 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Customer: stores, menu, and cart --------------------------------
 
-    // Shows a search box and a card for every approved store.
+    // The customer's home page: a search box plus a card for each approved store
+    // (name, cuisine, rating, fee, open or closed, and a "View menu" button).
+    // The search matches store names, cuisines, and food names.
     private JPanel customerStoresPage() {
         JPanel page = new JPanel(new BorderLayout(0, 12));
         page.setOpaque(false);
@@ -418,7 +440,9 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Shows one store's food cards next to the customer's cart.
+    // One store's menu as food cards, with the cart on the right.
+    // The toolbar can search the menu or sort it by price. Sold-out food and closed stores
+    // show disabled buttons, so they can't be added.
     private JPanel customerMenu() {
         JPanel page = new JPanel(new BorderLayout(18, 0));
         page.setOpaque(false);
@@ -473,7 +497,9 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Adds one item to the cart, starting a new cart if it held another store's food.
+    // Adds one of an item to the cart. A cart can only hold food from one store, like on
+    // real delivery apps, so adding from a different store empties the cart first and
+    // says why. The cart is capped at 100 items to match the order limit.
     private void addToCart(String name) {
         if (!cart.isEmpty() && !cartStore.equals(viewStore)) {
             cart.clear();
@@ -489,7 +515,7 @@ public final class DeliveryApp extends JFrame {
         showDashboard("Store menu");
     }
 
-    // Opens a store's menu with some food in the cart; used to render screen previews.
+    // Only for the screenshot tool (UiPreview): opens a store's menu with some food already in the cart.
     void previewStore(String store, String... items) {
         viewStore = store;
         cart.clear();
@@ -499,7 +525,8 @@ public final class DeliveryApp extends JFrame {
         }
     }
 
-    // Builds the search box and sort choice shown above a store's menu.
+    // The bar above a store's menu: search box, Search and Clear buttons, and the
+    // "Sort by name / price" dropdown. Pressing Enter in the box searches too.
     private JPanel menuToolbar() {
         JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         bar.setOpaque(false);
@@ -536,7 +563,10 @@ public final class DeliveryApp extends JFrame {
         return bar;
     }
 
-    // Shows quantities, the subtotal, fee, tip, total, and checkout controls.
+    // The cart on the right side of a store's menu.
+    // It shows each item with its quantity and price, a "Remove one" button, the food
+    // subtotal, the store's delivery fee, a tip dropdown, the total, and "Place order".
+    // Prices are looked up from the current menu every time, so the cart is never out of date.
     private JPanel cartPanel() {
         JPanel card = new CardPanel();
         card.setLayout(new BorderLayout(0, 12));
@@ -602,14 +632,20 @@ public final class DeliveryApp extends JFrame {
         tipBox.setName("tip");
         tipBox.setFont(font(13, false));
         tipBox.setSelectedIndex(tipChoice);
+        JLabel total = label("Total  $" + NumberUtil.formatMoney(NumberUtil.sumMoney(subtotal, fee, tip)), 22, true, TEXT);
+        // Picking a tip only changes the total, so I update that one label instead of
+        // rebuilding the whole screen. Rebuilding here used to pull the dropdown out of
+        // the window while it was still busy, which broke the screen.
         tipBox.addActionListener(event -> {
-            tipChoice = tipBox.getSelectedIndex();
-            showDashboard("Store menu");
+            tipChoice = Math.max(0, tipBox.getSelectedIndex());
+            total.setText("Total  $" + NumberUtil.formatMoney(NumberUtil.sumMoney(subtotal, fee, TIP_VALUES[tipChoice])));
+            total.revalidate();
+            total.repaint();
         });
         tipRow.add(tipBox);
         actions.add(tipRow);
         actions.add(Box.createVerticalStrut(6));
-        actions.add(label("Total  $" + NumberUtil.formatMoney(NumberUtil.sumMoney(subtotal, fee, tip)), 22, true, TEXT));
+        actions.add(total);
         actions.add(Box.createVerticalStrut(12));
         JButton place = button("Place order", ORANGE, TEXT);
         place.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -635,7 +671,7 @@ public final class DeliveryApp extends JFrame {
         return card;
     }
 
-    // Counts quantities rather than just different item names.
+    // Total number of items in the cart (2 fries + 1 drink = 3), not just how many different ones.
     private int cartSize() {
         int total = 0;
         for (int count : cart.values()) {
@@ -644,7 +680,8 @@ public final class DeliveryApp extends JFrame {
         return total;
     }
 
-    // Looks up a food's current price at the cart's store.
+    // Looks up the current price of a food at the cart's store. If the store removed it
+    // after it went into the cart, this throws, so checkout can't use an old price.
     private float menuPrice(String name) {
         for (MenuItem item : system.getMenuItems(cartStore)) {
             if (item.getName().equals(name)) {
@@ -656,7 +693,14 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Orders (all roles) ---------------------------------------------
 
-    // Shows order history with the actions the logged-in role can take.
+    // The order table every role uses ("My orders", "Orders", "Deliveries", "All orders").
+    // The columns and buttons change by role:
+    //   customer: Rate delivery, Cancel order, Order again
+    //   store:    Confirm order, Mark ready, Reject order
+    //   driver:   Pick up order, Mark delivered
+    //   everyone: View order details
+    // Each button has a rule, and it's only enabled when the selected order passes it,
+    // so you can't, for example, pick up food that isn't ready.
     private JPanel ordersPage(String section) {
         JPanel page = new JPanel(new BorderLayout(0, 14));
         page.setOpaque(false);
@@ -676,7 +720,9 @@ public final class DeliveryApp extends JFrame {
         table.getColumnModel().getColumn(4).setCellRenderer(new javax.swing.table.DefaultTableCellRenderer() {
             private static final long serialVersionUID = 1L;
 
-            // Gives order status a readable color without relying on color alone.
+            // Colors the Status cell: green background for delivered, light red for cancelled or
+            // rejected, orange text for ready or on the way. The words are still there, so it
+            // doesn't depend on color alone.
             @Override
             public Component getTableCellRendererComponent(JTable source, Object value, boolean selected,
                     boolean focused, int row, int column) {
@@ -783,11 +829,12 @@ public final class DeliveryApp extends JFrame {
 
     @FunctionalInterface
     private interface OrderAction {
-        // Runs one button's change on the selected order.
+        // The work one order button does to the selected order (for example, confirm it).
         void run(Order order) throws IOException, java.text.ParseException;
     }
 
-    // Adds an order button with the rule that decides when it is enabled.
+    // Adds one button to the order page: its label, color, the rule for when it's enabled,
+    // and what it does. The three lists stay lined up by index.
     private void addOrderAction(ArrayList<JButton> buttons, ArrayList<java.util.function.Predicate<Order>> rules,
             ArrayList<OrderAction> work, String text, Color background, java.util.function.Predicate<Order> rule,
             OrderAction action) {
@@ -796,7 +843,7 @@ public final class DeliveryApp extends JFrame {
         work.add(action);
     }
 
-    // Explains the buttons under each role's order table.
+    // The small hint under the order table that explains the buttons for this role.
     private String hint(User user) {
         if (user instanceof Customer) {
             return "Select an order. You can cancel until the store starts preparing it.";
@@ -810,7 +857,7 @@ public final class DeliveryApp extends JFrame {
         return "Select an order to see its details.";
     }
 
-    // Shows the driver and store ratings for an order row.
+    // The Rating column: "driver / store", like "5.0 / 4.5", with "-" for anything not rated yet.
     private static String ratingText(Order order) {
         if (order.getRating() == 0 && order.getStoreRating() == 0) {
             return "-";
@@ -818,7 +865,8 @@ public final class DeliveryApp extends JFrame {
         return (order.getRating() == 0 ? "-" : order.getRating()) + " / " + (order.getStoreRating() == 0 ? "-" : order.getStoreRating());
     }
 
-    // Asks for any missing driver or store rating and an optional review.
+    // The "Rate delivery" pop-up. It only asks for what isn't rated yet (driver, store, or
+    // both), using 1-5 spinners that go up by 0.5, plus an optional review for the store.
     private void rateDialog(Order order) throws IOException, java.text.ParseException {
         JPanel form = vertical(Color.WHITE, 12);
         JSpinner driverRating = new JSpinner(new SpinnerNumberModel(Float.valueOf(5.0f), Float.valueOf(1.0f), Float.valueOf(5.0f), Float.valueOf(0.5f)));
@@ -846,7 +894,8 @@ public final class DeliveryApp extends JFrame {
         notice = "Thanks! Your rating was saved.";
     }
 
-    // Shows everything about one order, including the price breakdown.
+    // The "Order details" pop-up: store, items, the food / fee / tip / total breakdown,
+    // status, driver (or the order's place in line), ratings, and the review.
     private void showDetails(Order order) {
         int position = system.getCurrentUser() instanceof Driver ? 0 : system.getQueuePosition(order.getOrderId());
         String driver = !order.getDriver().isEmpty() ? order.getDriver()
@@ -870,7 +919,7 @@ public final class DeliveryApp extends JFrame {
         JOptionPane.showMessageDialog(this, scroll(text), "Order details", JOptionPane.PLAIN_MESSAGE);
     }
 
-    // Shows the useful order counts above each role's order table.
+    // The four number cards above an order table: total, active, waiting for the store, delivered.
     private JPanel orderSummary(List<Order> orders) {
         int active = 0;
         int delivered = 0;
@@ -901,7 +950,8 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Store pages ----------------------------------------------------
 
-    // Gives the store owner a menu table and buttons to add, edit, sell out, and remove food.
+    // The store owner's Menu page: a table of their food, with Add item, Edit item,
+    // Sold out / available, and Remove item buttons. Removing asks to confirm first.
     private JPanel storeMenuPage() {
         JPanel page = new JPanel(new BorderLayout(0, 14));
         page.setOpaque(false);
@@ -948,7 +998,8 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Asks for an item's name, price, and description before saving the menu.
+    // The pop-up for adding a new food (existing = null) or editing one. When editing,
+    // the name is locked, because the name is how orders and the menu find the item.
     private void editMenu(MenuItem existing) throws IOException {
         JPanel form = vertical(Color.WHITE, 12);
         JTextField name = field();
@@ -976,7 +1027,8 @@ public final class DeliveryApp extends JFrame {
         }
     }
 
-    // Shows the store's public details and lets the owner open, close, or edit them.
+    // The store owner's Settings page: store name and summary, whether it's open and
+    // approved, an Open/Close button, and "Edit store details" (name, cuisine, fee).
     private JPanel storeSettingsPage() {
         Store store = (Store) system.getCurrentUser();
         JPanel page = card(30);
@@ -1025,7 +1077,9 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Admin pages ----------------------------------------------------
 
-    // Lists every store with buttons to approve, suspend, or view its menu.
+    // The admin's Stores page: every store with its approval, hours, and rating.
+    // Buttons: Approve / reinstate, Suspend, and View menu. The menu view is read-only,
+    // since admins can't edit a store's menu.
     private JPanel adminStoresPage() {
         JPanel page = new JPanel(new BorderLayout(0, 14));
         page.setOpaque(false);
@@ -1086,7 +1140,8 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Shows each driver's availability and recent average rating.
+    // The admin's Drivers page: every driver in the same order dispatch would pick them,
+    // whether they're free, their average, and how many recent ratings it's based on.
     private JPanel driversPage() {
         JPanel page = new JPanel(new BorderLayout());
         page.setOpaque(false);
@@ -1103,7 +1158,9 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Shows the admin's platform report or a store's own report.
+    // The sales page. With storeView = true it's a store's Sales page (its sales, best
+    // seller, rating, and reviews). Otherwise it's the admin's Reports page (whole platform:
+    // sales, fees and tips, orders by status, sales by store, deliveries by driver).
     private JPanel reportsPage(boolean storeView) {
         JPanel page = new JPanel(new BorderLayout(0, 16));
         page.setOpaque(false);
@@ -1165,12 +1222,12 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Formats an average rating, or a dash before any ratings.
+    // Formats an average like "4.50 / 5", or "-" if there are no ratings yet.
     private static String averageText(float value, int count) {
         return count == 0 ? "-" : String.format(Locale.ROOT, "%.2f / 5", value);
     }
 
-    // Turns a name-to-count map into table rows, keeping the map's order.
+    // Turns a map like {"Fries": 3, "Drink": 1} into table rows, in the map's order.
     private String[][] rows(Map<String, Integer> counts) {
         String[][] rows = new String[counts.size()][2];
         int i = 0;
@@ -1182,7 +1239,8 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Driver and shared pages ----------------------------------------
 
-    // Shows the driver's rating average, recent ratings, deliveries, and tips.
+    // The driver's "My ratings" page: average, the last ten ratings, deliveries finished,
+    // tips earned, and whether they're free right now.
     private JPanel ratingsPage() {
         Driver driver = (Driver) system.getCurrentUser();
         JPanel page = card(30);
@@ -1204,7 +1262,7 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Opens account creation from the admin dashboard.
+    // The admin's Accounts page: "Create an account" (customer, driver, or admin) and "Add a store".
     private JPanel accountsPage() {
         JPanel page = card(30);
         page.add(label("Add someone to the platform", 24, true, TEXT));
@@ -1223,7 +1281,9 @@ public final class DeliveryApp extends JFrame {
         return page;
     }
 
-    // Shows real activity, with customers, stores, and drivers limited to their own actions.
+    // The Activity page: a table of the real requests and file saves from activity.txt,
+    // newest first. Clicking a row shows its full details underneath. Admins see everyone,
+    // and everyone else only sees their own.
     private JPanel activityPage() {
         JPanel page = new JPanel(new BorderLayout(0, 16));
         page.setOpaque(false);
@@ -1267,7 +1327,9 @@ public final class DeliveryApp extends JFrame {
 
     // ----- Account dialogs ------------------------------------------------
 
-    // Collects account details without letting public sign-up create an admin.
+    // The "Create account" pop-up. From the sign-in screen (admin = false) it always makes
+    // a Customer and there's no role choice, so the public can't make themselves an admin.
+    // From the admin's Accounts page it has a role dropdown.
     private void createAccount(boolean admin) throws IOException {
         JPanel form = vertical(Color.WHITE, 12);
         JTextField username = field();
@@ -1294,7 +1356,8 @@ public final class DeliveryApp extends JFrame {
         }
     }
 
-    // Signs up a store: public sign-ups wait for approval, admin-added stores are approved at once.
+    // The store sign-up pop-up (store name, cuisine, fee, and login). A store that signs
+    // itself up waits for admin approval. One added by an admin is approved right away.
     private void createStore(boolean admin) throws IOException {
         JPanel form = vertical(Color.WHITE, 12);
         JTextField storeName = field();
@@ -1325,7 +1388,7 @@ public final class DeliveryApp extends JFrame {
         }
     }
 
-    // Lets the logged-in user update their email and password.
+    // The "My profile" pop-up: change your email, and your password if you type a new one.
     private void changeProfile(String section) throws IOException {
         JPanel form = vertical(Color.WHITE, 12);
         JTextField email = field();
@@ -1342,7 +1405,11 @@ public final class DeliveryApp extends JFrame {
         }
     }
 
-    // Handles input errors and stops the app if saving fails.
+    // Every button runs its action through here so errors turn into friendly pop-ups:
+    //   bad input (IllegalArgumentException): "Check your input" with the reason
+    //   bad rating number (ParseException):    "Check your rating"
+    //   a file couldn't be saved (IOException): explain it, then close the app, because
+    //     continuing could make what's on screen different from what's saved
     private void attempt(Action action) {
         try {
             action.run();
@@ -1362,7 +1429,9 @@ public final class DeliveryApp extends JFrame {
         }
     }
 
-    // Returns a selected model row even after a table has been sorted.
+    // Which data row is selected. Tables can be sorted by clicking a header, so the row on
+    // screen isn't always the same as the row in our list. convertRowIndexToModel fixes that.
+    // Throws "Select a row first." if nothing is selected.
     private int selectedRow(JTable table) {
         if (table.getSelectedRow() < 0) {
             throw new IllegalArgumentException("Select a row first.");
@@ -1370,7 +1439,7 @@ public final class DeliveryApp extends JFrame {
         return table.convertRowIndexToModel(table.getSelectedRow());
     }
 
-    // Builds a short item list for an order row.
+    // Turns an order's items into short text like "2x Fries, 1x Drink".
     private String itemNames(List<MenuItem> items) {
         LinkedHashMap<String, Integer> quantities = new LinkedHashMap<>();
         for (MenuItem item : items) {
@@ -1383,12 +1452,12 @@ public final class DeliveryApp extends JFrame {
         return String.join(", ", names);
     }
 
-    // Makes a read-only table with consistent fonts, spacing, and sorting.
+    // Makes a styled, read-only table. You can sort it by clicking a header and select one row at a time.
     private JTable table(String[][] rows, String[] columns) {
         DefaultTableModel model = new DefaultTableModel(rows, columns) {
             private static final long serialVersionUID = 1L;
 
-            // Makes changes go through dashboard actions instead of editable cells.
+            // No typing in cells. Changes have to go through the buttons, which go through the rules.
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -1412,7 +1481,7 @@ public final class DeliveryApp extends JFrame {
         return table;
     }
 
-    // Puts content in a scrollable area without heavy borders.
+    // Wraps something in a scroll pane with a thin border, keeping a table's header in place.
     private JScrollPane scroll(Component component) {
         JScrollPane scroll = new JScrollPane(component);
         if (component instanceof JTable table) {
@@ -1424,14 +1493,14 @@ public final class DeliveryApp extends JFrame {
         return scroll;
     }
 
-    // Creates a left-aligned row for page actions.
+    // A row for buttons, lined up on the left.
     private JPanel actions() {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         panel.setOpaque(false);
         return panel;
     }
 
-    // Creates a panel with vertically stacked content.
+    // A panel that stacks things top to bottom, with padding around it.
     private JPanel vertical(Color background, int padding) {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
@@ -1440,7 +1509,7 @@ public final class DeliveryApp extends JFrame {
         return panel;
     }
 
-    // Wraps major sections in a rounded white card.
+    // A white card with rounded corners, used for store cards, forms, and summaries.
     private JPanel card(int padding) {
         JPanel panel = new CardPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
@@ -1449,7 +1518,8 @@ public final class DeliveryApp extends JFrame {
         return panel;
     }
 
-    // Adds a label and its field so keyboard and accessibility tools can identify it.
+    // Adds a bold label with its input box underneath. setLabelFor links them, so screen
+    // readers know which label goes with which box.
     private void addField(JPanel panel, String text, JComponent field) {
         JLabel label = label(text, 13, true, TEXT);
         label.setLabelFor(field);
@@ -1462,14 +1532,14 @@ public final class DeliveryApp extends JFrame {
         panel.add(Box.createVerticalStrut(17));
     }
 
-    // Creates a text field with the shared form style.
+    // A text box in our standard style.
     private JTextField field() {
         JTextField field = new JTextField();
         styleField(field);
         return field;
     }
 
-    // Styles both normal text fields and password fields.
+    // Gives text boxes and password boxes the same font, colors, and padding.
     private void styleField(JTextField field) {
         field.setFont(font(15, false));
         field.setForeground(TEXT);
@@ -1478,7 +1548,7 @@ public final class DeliveryApp extends JFrame {
                 BorderFactory.createEmptyBorder(8, 10, 8, 10)));
     }
 
-    // Creates a flat button with enough padding for the desktop UI.
+    // A rounded button in our style (background color, text color, hand cursor).
     private JButton button(String text, Color background, Color foreground) {
         JButton button = new RoundedButton(text);
         button.setUI(new javax.swing.plaf.basic.BasicButtonUI());
@@ -1493,30 +1563,51 @@ public final class DeliveryApp extends JFrame {
         return button;
     }
 
-    // Creates a consistently sized label without HTML formatting.
+    // A text label with a size, bold or not, and a color.
     private JLabel label(String text, int size, boolean bold, Color color) {
         JLabel label = new JLabel(text);
         label.setFont(font(size, bold));
         label.setForeground(color);
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
-        // A little room on the right stops the last bold letter from being clipped.
+        // A few pixels of space on the right, because without it the last bold letter got cut off.
         label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
         return label;
     }
 
-    // Uses a standard Java font that is available on Windows and macOS.
+    // Java's built-in sans-serif font, so it looks the same on Windows and Mac.
     private Font font(int size, boolean bold) {
         return new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, size);
     }
 
-    // Replaces the current screen and lets Swing lay it out again.
+    // Swaps in a new screen.
+    //
+    // This used to crash when a dropdown (the tip or the menu sort) changed the screen:
+    // the dropdown's list pops up as a layer inside this window, and taking the old
+    // screen out made that list close itself halfway through the swap, which shifted
+    // the window's layers and threw IndexOutOfBoundsException. Now I close any open
+    // pop-up list first, so the swap only has one thing to remove. The flag also skips
+    // a second swap if Swing calls back into us while the first one is still going.
     private void replaceContent(JPanel root) {
-        setContentPane(root);
-        revalidate();
-        repaint();
+        if (replacing) {
+            return;
+        }
+        replacing = true;
+        try {
+            java.awt.Component focused = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            if (focused instanceof JComboBox<?> box) {
+                box.setPopupVisible(false);
+            }
+            javax.swing.MenuSelectionManager.defaultManager().clearSelectedPath();
+            setContentPane(root);
+            revalidate();
+            repaint();
+        } finally {
+            replacing = false;
+        }
     }
 
-    // Renders the real screen for layout checks without showing a window.
+    // Only for the screenshot tool (UiPreview): draws a page to a PNG without opening a
+    // window. We used it to check layouts and make the screenshots in docs/.
     void writePreview(java.nio.file.Path file, String section) throws IOException {
         if (system.getCurrentUser() == null) {
             showLogin();
@@ -1535,7 +1626,8 @@ public final class DeliveryApp extends JFrame {
         javax.imageio.ImageIO.write(image, "png", file.toFile());
     }
 
-    // Lays out nested panels before an offscreen preview is drawn.
+    // Lays out every panel inside the page so the screenshot isn't blank. A window that's
+    // never shown doesn't do this on its own.
     private void layoutPreview(java.awt.Container container) {
         container.doLayout();
         for (Component child : container.getComponents()) {
@@ -1548,12 +1640,12 @@ public final class DeliveryApp extends JFrame {
     private static final class CardPanel extends JPanel {
         private static final long serialVersionUID = 1L;
 
-        // Keeps card corners transparent against the page background.
+        // Not opaque, so the page color shows behind the rounded corners.
         private CardPanel() {
             setOpaque(false);
         }
 
-        // Draws a soft card outline without changing the layout inside it.
+        // Paints the white rounded rectangle and its light border, then the card's contents on top.
         @Override
         protected void paintComponent(java.awt.Graphics graphics) {
             java.awt.Graphics2D copy = (java.awt.Graphics2D) graphics.create();
@@ -1570,13 +1662,14 @@ public final class DeliveryApp extends JFrame {
     private static final class RoundedButton extends JButton {
         private static final long serialVersionUID = 1L;
 
-        // Uses the same button shape on Windows and macOS.
+        // Our own button class, so buttons look the same on Windows and Mac instead of each system's style.
         private RoundedButton(String text) {
             super(text);
             setRolloverEnabled(true);
         }
 
-        // Draws hover, disabled, and keyboard-focus states.
+        // Draws the button ourselves: a lighter color on hover, gray when disabled, an orange
+        // outline when it has keyboard focus, and the text centered.
         @Override
         protected void paintComponent(java.awt.Graphics graphics) {
             java.awt.Graphics2D copy = (java.awt.Graphics2D) graphics.create();

@@ -4,6 +4,10 @@ import java.util.Comparator;
 import java.util.List;
 import javax.swing.SwingUtilities;
 
+/**
+ * Saves a PNG of every main screen (all four roles) into build/previews, using temporary
+ * demo data. We used it to check layouts and to make the screenshots in docs/screenshots.
+ */
 public class UiPreview {
     // Renders the actual screens for all four roles using temporary demo data and no visible window.
     public static void main(String[] args) throws Exception {

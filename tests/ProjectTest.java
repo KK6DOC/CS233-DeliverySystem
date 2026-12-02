@@ -7,6 +7,18 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Our main test file: 246 checks on the backend (DeliverySystem, FileManager, and the models).
+ *
+ * <p>Every test gets its own temporary data folder, so it never touches the real "data"
+ * folder. It goes through the full order flow for all four roles, plus the tricky parts:
+ * FIFO dispatch, picking drivers by rating and wait time, the ten-rating window, store
+ * approval, money adding up to the cent, restarting the app, broken or old files, and
+ * two copies of the app trying to use one folder.
+ *
+ * <p>Run it with test.bat / test.sh. We didn't use JUnit so nothing extra has to be
+ * installed. check() and expectFailure() at the bottom do the asserting.
+ */
 public class ProjectTest {
     private static final String GRILL = "store";
     private static final String SUSHI = "sushi";

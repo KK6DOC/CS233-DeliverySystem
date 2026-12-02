@@ -250,7 +250,7 @@ All returned maps and lists are unmodifiable.
 | `showLogin()` | Sign-in form, demo picker, "New customer" and "Partner with us" buttons. |
 | `showDashboard()` / `page()` / `title()` / `subtitle()` | The sidebar for the role and the selected page. |
 | `customerStoresPage()` | Store search and store cards. |
-| `customerMenu()` / `menuToolbar()` / `addToCart()` / `cartPanel()` | Food cards with descriptions and sold-out state, search and sort, a one-store cart, fee, tip, and total. |
+| `customerMenu()` / `menuToolbar()` / `addToCart()` / `cartPanel()` | Food cards with descriptions and sold-out state, search and sort, a one-store cart, fee, tip, and total. Changing the tip only updates the total label instead of rebuilding the page. |
 | `ordersPage()` / `addOrderAction()` / `hint()` | One order table for all roles, with role-specific buttons enabled by rules on the selected order. |
 | `rateDialog()` / `showDetails()` / `orderSummary()` | Ratings and reviews, the full price breakdown, and summary cards. |
 | `storeMenuPage()` / `editMenu()` / `storeSettingsPage()` | The store's menu editor, sold-out switch, hours, and details. |
@@ -260,6 +260,7 @@ All returned maps and lists are unmodifiable.
 | `attempt()` | Shows input errors; on a file error, explains it and closes safely. |
 | `table()` / `scroll()` / `card()` / `button()` / `label()` and other helpers | Shared look and layout. |
 | `writePreview()` / `previewStore()` | Render the real screens to PNG for the docs and tests. |
+| `replaceContent()` | Swaps in a new page. It closes any open dropdown list first, because removing the page while a list was open used to break the window. |
 
 ## Tests, diagrams, and scripts
 
@@ -267,7 +268,8 @@ All returned maps and lists are unmodifiable.
 | --- | --- |
 | `ProjectTest` | 246 file-backed checks: the full four-role flow, dispatch and fairness, ratings, stores, fees and tips, reports, cancellations and rejections, restarts, broken and old files, locking, and input rules. Helpers like `place()`, `prepare()`, `deliver()`, and `driverOf()` keep each scenario readable. |
 | `TerminalFlowTest` | 26 checks that run the real CLI and a packaged JAR in separate Java processes. |
-| `DesktopFlowTest` | 68 checks that click the real Swing buttons for every role without showing a window. |
+| `DesktopFlowTest` | 68 checks that run the real Swing button handlers for every role without showing a window. |
+| `RealClickTest` | 79 checks that drive the visible window with the real mouse and keyboard (typing, dropdowns, table rows, every dialog) for all four roles. Run it with `test.bat --real`. |
 | `UiPreview` | Renders every role's main screens into `build/previews`. |
 | `DiagramExport` | Draws the class diagrams as PNG, SVG, and editable Excalidraw. |
 | `run.*` / `build.*` / `test.*` | Compile and run, build the JAR, or run the tests. |

@@ -1,8 +1,10 @@
 /**
- * An immutable food item: a name, a price, an optional short description, and
- * whether it is available or sold out. Because a MenuItem can never change
- * after it is created, orders can safely keep the items that were on the menu
- * at checkout; editing the menu replaces the item with a new object instead.
+ * One food item: name, price, an optional short description, and whether it's sold out.
+ *
+ * <p>I made this class immutable (every field is final and there are no setters).
+ * That matters because orders keep the actual MenuItem objects from checkout. If a
+ * store raises a price later, old orders still show what the customer actually paid.
+ * To change an item, the menu swaps in a brand new MenuItem instead of editing the old one.
  */
 public final class MenuItem {
     private final String name;
@@ -10,12 +12,15 @@ public final class MenuItem {
     private final String description;
     private final boolean available;
 
-    // Stores a food name and its price for an order snapshot.
+    // Shortcut for an item with just a name and price (no description, not sold out).
     public MenuItem(String name, float price) {
         this(name, price, "", true);
     }
 
-    // Stores a menu entry with its description and availability.
+    // Creates an item after checking everything. The name must be 1 to 60 characters with no
+    // commas or "|". Commas separate items when typing an order, and "|" separates fields
+    // in our files. The price has to be a real amount of money, and the description can be
+    // up to 120 characters. Throws IllegalArgumentException if anything is off.
     public MenuItem(String name, float price, String description, boolean available) {
         if (name == null || name.isBlank() || name.trim().length() > 60
                 || name.chars().anyMatch(ch -> ch == '|' || ch == ',' || Character.isISOControl(ch))) {
@@ -27,27 +32,27 @@ public final class MenuItem {
         this.available = available;
     }
 
-    // Returns the name shown on the menu.
+    // The food name shown on the menu.
     public String getName() {
         return name;
     }
 
-    // Returns the price without changing the saved item.
+    // The price in dollars.
     public float getPrice() {
         return price;
     }
 
-    // Returns the short description, or an empty string.
+    // The short description, or "" if the store didn't write one.
     public String getDescription() {
         return description;
     }
 
-    // Returns false when the store has marked the item sold out.
+    // False when the store marked it sold out (customers can see it but can't order it).
     public boolean isAvailable() {
         return available;
     }
 
-    // Returns a copy with a different availability.
+    // Since items can't change, marking one sold out (or back in stock) makes a new copy instead.
     public MenuItem withAvailability(boolean isAvailable) {
         return new MenuItem(name, price, description, isAvailable);
     }

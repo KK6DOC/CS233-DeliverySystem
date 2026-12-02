@@ -10,6 +10,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import javax.imageio.ImageIO;
 
+/**
+ * Draws our two diagrams (the class model and the app structure) as PNG, SVG, and an
+ * editable Excalidraw file, all from Java code with no extra libraries. That way, when
+ * the classes change, we can update the diagrams by changing this file and running it again.
+ */
 public class DiagramExport {
     private static final Color GREEN = new Color(27, 68, 58);
     private final int width;

@@ -2,19 +2,20 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 /**
- * A rolling window of the most recent 1-to-5 ratings, shared by drivers and
- * stores. Ratings are kept in an {@link ArrayDeque}: the newest rating is added
- * at the back, and once the window is full the oldest is removed from the
- * front. Both operations take constant time, and the average only ever looks
- * at the ratings still in the window, so old mistakes eventually stop counting.
- * This mirrors how delivery platforms average a fixed number of recent ratings.
+ * Keeps only the most recent ratings (1 to 5) and averages them. Drivers and stores both use it.
+ *
+ * <p>I used an {@link ArrayDeque} because it does exactly what a "rolling window"
+ * needs: add the newest rating at the back and drop the oldest from the front, both
+ * in constant time. Drivers keep 10 and stores keep 20. Because old ratings fall
+ * off, one bad night doesn't follow a driver forever, which is roughly how real
+ * delivery apps do it.
  */
 public final class RatingHistory {
     private final int capacity;
     private final Deque<Float> ratings = new ArrayDeque<>();
     private float average;
 
-    // Creates an empty history that keeps at most the given number of ratings.
+    // Makes an empty history that holds at most "capacity" ratings (at least 1).
     public RatingHistory(int capacity) {
         if (capacity < 1) {
             throw new IllegalArgumentException("A rating history must keep at least one rating.");
@@ -22,12 +23,13 @@ public final class RatingHistory {
         this.capacity = capacity;
     }
 
-    // Returns how many ratings the window keeps.
+    // How many ratings this window holds when full (10 for drivers, 20 for stores).
     public int getCapacity() {
         return capacity;
     }
 
-    // Adds the newest rating and drops the oldest one once the window is full.
+    // Adds a new rating at the back. If the window is already full, the oldest rating
+    // at the front gets removed first. Throws if the rating isn't between 1 and 5.
     public void add(float rating) {
         NumberUtil.requireRating(rating);
         if (ratings.size() == capacity) {
@@ -37,7 +39,8 @@ public final class RatingHistory {
         recalculate();
     }
 
-    // Replaces the window with saved ratings, oldest first.
+    // Replaces everything with ratings loaded from a file (oldest first).
+    // Every value is checked first, so a bad file can't sneak in a rating like 9.
     public void restore(Deque<Float> saved) {
         if (saved.size() > capacity) {
             throw new IllegalArgumentException("At most " + capacity + " ratings can be kept.");
@@ -50,7 +53,8 @@ public final class RatingHistory {
         recalculate();
     }
 
-    // Returns what the window would hold after one more rating, without changing it.
+    // Shows what the window would look like after adding one more rating, without changing
+    // anything. We use it to save the new ratings first and only update memory once that worked.
     public Deque<Float> preview(float rating) {
         NumberUtil.requireRating(rating);
         Deque<Float> next = getRatings();
@@ -61,27 +65,29 @@ public final class RatingHistory {
         return next;
     }
 
-    // Returns a copy so callers cannot change the stored ratings.
+    // Returns a copy of the ratings, oldest first, so nobody outside can change the real list.
     public Deque<Float> getRatings() {
         return new ArrayDeque<>(ratings);
     }
 
-    // Returns the average of the kept ratings, or zero when there are none.
+    // The average of the ratings in the window, or 0 if there aren't any yet.
+    // It's kept up to date in recalculate(), so reading it is instant.
     public float getAverage() {
         return average;
     }
 
-    // Returns how many ratings are currently kept.
+    // How many ratings are in the window right now.
     public int size() {
         return ratings.size();
     }
 
-    // Returns true when no ratings have been received yet.
+    // True if nobody has rated yet.
     public boolean isEmpty() {
         return ratings.isEmpty();
     }
 
-    // Recalculates the average after the window changes.
+    // Redoes the average whenever the window changes. The window is at most 20 ratings,
+    // so adding them all up again is cheap.
     private void recalculate() {
         float total = 0;
         for (float rating : ratings) {

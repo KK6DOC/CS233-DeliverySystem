@@ -8,23 +8,23 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * A read-only summary of every order, built for the admin dashboard.
+ * The sales report: totals, best sellers, ratings, and reviews worked out from a list of orders.
  *
- * <p>The report is calculated once from a list of orders and then never
- * changes. It uses three maps, each chosen for the question it answers:
+ * <p>The admin gets one for the whole platform, and each store gets one for just its
+ * own orders. Everything is calculated once in the constructor and never changes
+ * afterward (all fields are final and the maps are read-only).
+ *
+ * <p>I picked a different map for each question the report answers:
  * <ul>
- *   <li>an {@link EnumMap} counts orders per {@link Order.Status}, because the
- *       keys are a small fixed enum and the map keeps them in workflow order;</li>
- *   <li>a {@link HashMap} counts how many of each menu item were sold, then the
- *       entries are sorted once into a {@link LinkedHashMap} so the best sellers
- *       come first;</li>
- *   <li>{@link TreeMap}s count completed deliveries per driver and food sales
- *       per store, so names are listed alphabetically.</li>
+ *   <li>{@link EnumMap} for orders per {@link Order.Status}. The keys are a small
+ *       fixed enum, and it keeps them in workflow order (PLACED, ACCEPTED, ...).</li>
+ *   <li>{@link HashMap} to count each food sold (fast to update), then sorted once into
+ *       a {@link LinkedHashMap} so the best seller comes first.</li>
+ *   <li>{@link TreeMap} for deliveries per driver and sales per store, so the names
+ *       come out alphabetical without a separate sort.</li>
  * </ul>
- * Money only counts delivered orders, since cancelled or unfinished orders have
- * not been paid for yet. "Food sales" is what the stores earn; delivery fees and
- * tips are listed separately. The same class builds the admin's platform report
- * and each store's own report.
+ * Money only counts delivered orders, since an order isn't really paid for until it
+ * arrives. "Food sales" is what the stores earn, and fees and tips are shown separately.
  */
 public final class SalesReport {
     private final int totalOrders;
@@ -42,7 +42,10 @@ public final class SalesReport {
     private final int storeRatedOrders;
     private final List<Order> reviews;
 
-    // Calculates every total from the given orders in a single pass.
+    // Builds the whole report by going through the orders once.
+    // Every order counts toward its status. Only delivered orders count toward money,
+    // items sold, deliveries, and ratings. Reviews are added to the front of the list,
+    // so the newest review comes first.
     public SalesReport(List<Order> orders) {
         EnumMap<Order.Status, Integer> statuses = new EnumMap<>(Order.Status.class);
         for (Order.Status status : Order.Status.values()) {
@@ -104,7 +107,7 @@ public final class SalesReport {
         reviews = Collections.unmodifiableList(reviewed);
     }
 
-    // Adds money amounts to the cent.
+    // Adds up a list of money amounts in whole cents (see NumberUtil.sumMoney).
     private static float sum(List<Float> amounts) {
         float[] values = new float[amounts.size()];
         for (int i = 0; i < values.length; i++) {
@@ -113,7 +116,8 @@ public final class SalesReport {
         return NumberUtil.sumMoney(values);
     }
 
-    // Orders item counts from most sold to least sold, using the name to break ties.
+    // Sorts the food counts from most sold to least. Ties go alphabetically so the order
+    // is always the same. A LinkedHashMap keeps that sorted order when the screen reads it.
     private static LinkedHashMap<String, Integer> sortByCount(Map<String, Integer> counts) {
         ArrayList<Map.Entry<String, Integer>> entries = new ArrayList<>(counts.entrySet());
         entries.sort(Map.Entry.<String, Integer>comparingByValue().reversed()
@@ -125,87 +129,87 @@ public final class SalesReport {
         return sorted;
     }
 
-    // Returns how many orders have ever been placed.
+    // How many orders there are in total, any status.
     public int getTotalOrders() {
         return totalOrders;
     }
 
-    // Returns food sales from delivered orders (what the stores earn).
+    // Food sales from delivered orders, which is what the stores earn.
     public float getRevenue() {
         return revenue;
     }
 
-    // Returns the delivery fees collected on delivered orders.
+    // All delivery fees from delivered orders.
     public float getDeliveryFees() {
         return deliveryFees;
     }
 
-    // Returns the tips customers gave drivers on delivered orders.
+    // All tips customers gave drivers on delivered orders.
     public float getTips() {
         return tips;
     }
 
-    // Returns everything customers paid for delivered orders: food, fees, and tips.
+    // Everything customers paid on delivered orders: food + fees + tips.
     public float getGrossSales() {
         return NumberUtil.sumMoney(revenue, deliveryFees, tips);
     }
 
-    // Returns the average store rating, or zero before any store rating.
+    // Average store rating across rated orders (0 if there are none).
     public float getAverageStoreRating() {
         return averageStoreRating;
     }
 
-    // Returns how many delivered orders have a store rating.
+    // How many delivered orders have a store rating.
     public int getStoreRatedOrders() {
         return storeRatedOrders;
     }
 
-    // Returns rated orders with their reviews, newest first.
+    // Orders that got a store rating (with their review, if any), newest first.
     public List<Order> getReviews() {
         return reviews;
     }
 
-    // Returns food sales for each store, alphabetically by store username.
+    // Food sales for each store, A to Z by store username.
     public Map<String, Float> getSalesByStore() {
         return salesByStore;
     }
 
-    // Returns the average food total of delivered orders, or zero when nothing has been delivered.
+    // Average food total per delivered order (0 if nothing has been delivered).
     public float getAverageOrderValue() {
         return averageOrderValue;
     }
 
-    // Returns the average driver rating across rated deliveries, or zero.
+    // Average driver rating across rated deliveries (0 if there are none).
     public float getAverageRating() {
         return averageRating;
     }
 
-    // Returns how many delivered orders have been rated.
+    // How many delivered orders have a driver rating.
     public int getRatedOrders() {
         return ratedOrders;
     }
 
-    // Returns how many orders are in one status.
+    // How many orders are in one status, like how many are DELIVERED.
     public int getCount(Order.Status status) {
         return statusCounts.get(status);
     }
 
-    // Returns every status with its order count, in workflow order.
+    // Every status with its count, in workflow order.
     public Map<Order.Status, Integer> getStatusCounts() {
         return statusCounts;
     }
 
-    // Returns delivered item quantities with the best seller first.
+    // How many of each food were delivered, best seller first.
     public Map<String, Integer> getItemsSold() {
         return itemsSold;
     }
 
-    // Returns the best-selling item's name, or an empty string before any delivery.
+    // The name of the best-selling food, or "" if nothing has been delivered yet.
     public String getBestSeller() {
         return itemsSold.isEmpty() ? "" : itemsSold.keySet().iterator().next();
     }
 
-    // Returns completed deliveries for each driver, alphabetically.
+    // How many deliveries each driver finished, A to Z.
     public Map<String, Integer> getDeliveriesByDriver() {
         return deliveriesByDriver;
     }

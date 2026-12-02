@@ -1,23 +1,25 @@
 /**
- * A customer who browses stores, orders from one store at a time with an
- * optional tip, cancels before the store starts cooking, reorders past meals,
- * and rates both the driver and the store after delivery. Customers are the
- * only role that can sign up without an admin (stores can sign up too, but
- * must be approved before customers see them).
+ * A customer, the person ordering food.
+ *
+ * <p>Customers browse stores, order from one store at a time (with an optional tip),
+ * can cancel until the store starts cooking, can order a past meal again, and rate
+ * the driver and the store separately once the food arrives. Customers are the only
+ * role anyone can sign up as without an admin. Stores can sign up too, but they stay
+ * hidden until an admin approves them.
  */
 public class Customer extends User {
-    // Creates a customer from a saved user record.
+    // Creates a customer. Used when loading customers.txt and when someone signs up.
     public Customer(String username, String passwordHash, String email) {
         super(username, passwordHash, email);
     }
 
-    // Identifies the customer dashboard.
+    // Tells the app to open the customer dashboard.
     @Override
     public String getRole() {
         return "Customer";
     }
 
-    // Shows the options a customer can use.
+    // Prints the customer's numbered menu for the terminal version.
     @Override
     public void viewOptions() {
         System.out.println("\n1. Browse stores\n2. Place order\n3. Order history"

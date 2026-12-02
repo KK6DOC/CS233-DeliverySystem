@@ -11,6 +11,13 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
+/**
+ * Tests the desktop app's buttons without opening a window. It finds the real buttons and
+ * dropdowns on each screen and runs their handlers, then checks the screen and the data.
+ *
+ * <p>It's fast and runs anywhere, but it calls handlers directly instead of using a real
+ * mouse, so it can miss bugs that only show up with real clicks. RealClickTest covers those.
+ */
 public class DesktopFlowTest {
     private static int checks;
 

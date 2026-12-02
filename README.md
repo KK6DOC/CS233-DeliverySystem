@@ -110,7 +110,12 @@ tests use temporary folders and never touch your `data` folder:
 - 26 terminal and packaged-JAR checks (real separate Java processes)
 - 68 desktop checks (real button handlers, no window shown)
 
-They pass on Windows 11 with JDK 21. `--desktop` also renders the screen
+Use `--real` instead of `--desktop` to also run **79 real mouse and keyboard
+checks**. That test opens the window and clicks, types, picks from dropdowns, and
+fills in every pop-up for all four roles, so keep your hands off the mouse for
+about a minute while it runs. It's the test that caught the tip-dropdown crash.
+
+They all pass on Windows 11 with JDK 21. `--desktop` also renders the screen
 previews into `build/previews`.
 
 `.\build.bat` or `./build.sh` creates `build/app/CS233DeliverySystem.jar` with

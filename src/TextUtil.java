@@ -1,14 +1,22 @@
 /**
- * Checks free text such as store names, food descriptions, and reviews before
- * it is stored. The data files separate fields with a vertical bar and records
- * with new lines, so those characters are rejected here, once, for every caller.
+ * Checks free text people type (store names, food descriptions, reviews) before we save it.
+ *
+ * <p>Our data files put one record per line and split fields with "|". If someone
+ * typed a "|" or a line break into a review, it would break the file the next time
+ * the app loads it. So those characters are blocked here, in one place, for everything.
  */
 public final class TextUtil {
-    // Keeps this helper class from being used as an object.
+    // Private so nobody makes a TextUtil object. Everything here is static.
     private TextUtil() {
     }
 
-    // Trims the text and checks its length and characters.
+    // Cleans up one piece of text and returns it trimmed.
+    //   text       what the person typed (null counts as empty)
+    //   maxLength  the most characters we allow
+    //   label      what it is, used in the error message ("review", "store name", ...)
+    //   allowBlank whether it's optional
+    // Throws IllegalArgumentException with a readable message if it's missing, too long,
+    // or has a "|" or line break.
     public static String clean(String text, int maxLength, String label, boolean allowBlank) {
         String value = text == null ? "" : text.trim();
         if (!allowBlank && value.isEmpty()) {

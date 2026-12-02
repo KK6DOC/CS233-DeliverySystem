@@ -6,6 +6,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Runs the terminal version for real, in separate Java processes, by typing whole sessions
+ * into it, the same way a person would. It also runs the packaged JAR, so we know the
+ * file we hand in actually works and not just our source code.
+ */
 public class TerminalFlowTest {
     private static int checks;
 

@@ -199,7 +199,13 @@ admins see everything. Passwords and hashes are never logged.
   store reviews, reorders, queue positions, both reports, permissions,
   restarts, interrupted saves, broken and old-format files, and file locking
 - 26 terminal and packaged-JAR checks in separate Java processes
-- 68 desktop checks that click the real buttons without showing a window
+- 68 desktop checks that run the real button handlers without showing a window
+
+`test.bat --real` (or `test.sh --real`) also runs 79 checks that drive the
+visible window with the real mouse and keyboard, including every dropdown and
+pop-up dialog. The tip dropdown used to break the window. The desktop checks
+missed it because they never opened the real dropdown list, so this test was
+added to catch that kind of bug.
 
 All of them pass on Windows 11 with JDK 21. A Windows/macOS/Linux GitHub
 Actions template is in `java-checks.yml`.

@@ -249,8 +249,10 @@ test_rows = [
      "file locking", "246"],
     ["Terminal and JAR (TerminalFlowTest)", "Complete sessions in separate Java processes, plus the packaged "
      "JAR run from another folder", "26"],
-    ["Desktop (DesktopFlowTest)", "Clicks the real Swing buttons for every role without showing a window",
+    ["Desktop (DesktopFlowTest)", "Runs the real Swing button handlers for every role without showing a window",
      "68"],
+    ["Real input (RealClickTest)", "Opens the window and uses the real mouse and keyboard: typing, dropdowns, "
+     "table rows, and every pop-up dialog, for all four roles", "79"],
 ]
 story += [
     P("Functionality", h1),
@@ -269,8 +271,10 @@ story += [
     "counts, and sales reports for the admin and for each store.",
     "Saving and restoring everything between runs, an Activity log for every role, and one-click launchers "
     "for Windows and macOS.",
-]) + [P("We tested the system with three automated suites (Table 2). All 340 checks pass on Windows 11 with "
-        "Java 21. The tests use temporary folders, so they never change the real data.", body)]
+]) + [P("We tested the system with four automated suites (Table 2). All 419 checks pass on Windows 11 with "
+        "Java 21. The tests use temporary folders, so they never change the real data. We also fed the terminal "
+        "version 600 sessions of random input and clicked about 3,900 random buttons in the desktop window, "
+        "with no crashes.", body)]
 story += table(2, "Automated Test Results", test_rows, [1.9 * inch, 3.7 * inch, 0.9 * inch])
 story += [
     Spacer(1, 12),
@@ -287,8 +291,8 @@ story += [
     "or distances, so it cannot pick the closest driver, and a driver carries one order at a time.",
     "<b>Old saved data.</b> Data saved by our earlier single-restaurant version cannot be opened by the "
     "marketplace version. The program detects this and explains it instead of guessing.",
-    "<b>Gaps in testing.</b> Pop-up dialogs, such as the rating form and the menu editor, block automated "
-    "tests, so we checked them by hand. The final round of automated tests ran on Windows; the macOS launcher "
+    "<b>Gaps in testing.</b> The real-input test takes over the mouse, so it only runs when asked "
+    "(<i>test.bat --real</i>) and needs a screen. The final round of tests ran on Windows; the macOS launcher "
     "was not re-tested on a Mac after the last update.",
 ])
 
@@ -319,6 +323,14 @@ story += [
       "second status for the kitchen. Driver assignment had to wait for the store, and every test that walked "
       "an order from placement to delivery needed a new store step. Our automated tests made this change safe, "
       "because they showed exactly which rules had changed."),
+    P("A Crash Only Real Clicks Could Find", h2),
+    P("Late in testing, a teammate found that choosing a tip made the window break. All of our desktop tests "
+      "passed, because they called the dropdown's code directly instead of clicking it. With a real mouse, "
+      "the dropdown's list is still open inside the window when the page rebuilds, and removing the old page "
+      "closed that list in the middle of the swap, which made Swing throw an error. The menu's sort dropdown "
+      "had the same bug. We fixed it by closing any open list before changing pages and by updating only the "
+      "total when the tip changes. We then wrote a test that drives the real window with Java's Robot class, "
+      "so this kind of bug is caught automatically."),
     P("Making the Program Easy to Run", h2),
     P("Classmates and graders do not always have the right Java version or know how to compile from a terminal. "
       "We added double-click launchers that check for Java, compile the code, and open the window. If Java is "
@@ -336,8 +348,8 @@ story += [P("Future Work", h1),
     "<b>Exact money:</b> storing amounts as whole cents in an integer type instead of float.",
     "<b>Richer menus and promotions:</b> item options such as sizes and add-ons, photos, weekly store hours, "
     "coupons, and scheduled orders.",
-    "<b>More testing and automation:</b> automated tests for the dialog windows and a continuous-integration "
-    "job that runs the tests on Windows, macOS, and Linux for every change.",
+    "<b>More testing and automation:</b> a continuous-integration job that runs every test, including the "
+    "real-input test on a virtual screen, on Windows, macOS, and Linux for every change.",
 ])
 
 # ----- Group Work Breakdown -------------------------------------------------

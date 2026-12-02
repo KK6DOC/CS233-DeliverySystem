@@ -4,15 +4,18 @@ import java.util.HashMap;
 import java.util.Locale;
 
 /**
- * The restaurant's menu. Items are stored in a {@link HashMap} keyed by their
- * lower-case name, which gives constant-time average lookups when a customer
- * orders by name and makes duplicate names easy to reject. Sorted views are
- * built on demand for display, search, and saving.
+ * One store's menu.
+ *
+ * <p>I store the items in a {@link HashMap} where the key is the food name in lower
+ * case. When a customer orders "fries" we can find it right away without looping
+ * through the whole menu, and it's easy to block a duplicate like "Fries" vs. "fries".
+ * A HashMap has no order, so the methods that show the menu sort a copy first.
  */
 public class Menu {
     private final HashMap<String, MenuItem> menu = new HashMap<>();
 
-    // Adds an item and stops duplicate names, even with different capitalization.
+    // Adds a new item to the menu. Throws if an item with the same name is already there,
+    // even with different capitalization.
     public void addMenuItem(MenuItem item) {
         String key = item.getName().toLowerCase(Locale.ROOT);
         if (menu.containsKey(key)) {
@@ -21,19 +24,22 @@ public class Menu {
         menu.put(key, item);
     }
 
-    // Replaces an existing item's price.
+    // Replaces an existing item with a new version (new price, description, or sold-out flag).
+    // getItem() throws first if the item isn't on the menu, so this can't add new items by mistake.
     public void updateMenu(MenuItem item) {
         getItem(item.getName());
         menu.put(item.getName().toLowerCase(Locale.ROOT), item);
     }
 
-    // Removes an item from future orders.
+    // Takes an item off the menu. Orders that already have it keep their own copy.
+    // Throws if the item isn't on the menu.
     public void removeMenuItem(String name) {
         getItem(name);
         menu.remove(name.trim().toLowerCase(Locale.ROOT));
     }
 
-    // Finds an item by its name.
+    // Looks up an item by name, ignoring capitals and extra spaces.
+    // Throws IllegalArgumentException if it's not on the menu.
     public MenuItem getItem(String name) {
         MenuItem item = menu.get(name.trim().toLowerCase(Locale.ROOT));
         if (item == null) {
@@ -42,19 +48,21 @@ public class Menu {
         return item;
     }
 
-    // Checks whether an item is currently on the menu.
+    // True if the menu has an item with this name. Unlike getItem(), this never throws.
     public boolean contains(String name) {
         return name != null && menu.containsKey(name.trim().toLowerCase(Locale.ROOT));
     }
 
-    // Returns the menu in alphabetical order for the screen and saved file.
+    // Returns the whole menu sorted A to Z. It's a new list, so sorting or editing it
+    // doesn't touch the real menu.
     public ArrayList<MenuItem> getItems() {
         ArrayList<MenuItem> items = new ArrayList<>(menu.values());
         items.sort((first, second) -> first.getName().compareToIgnoreCase(second.getName()));
         return items;
     }
 
-    // Returns every item whose name contains the keyword, ignoring capitalization.
+    // Menu search: returns every item whose name contains the keyword, ignoring capitals.
+    // An empty keyword matches everything.
     public ArrayList<MenuItem> search(String keyword) {
         String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         ArrayList<MenuItem> matches = new ArrayList<>();
@@ -66,14 +74,15 @@ public class Menu {
         return matches;
     }
 
-    // Returns the menu from the cheapest item to the most expensive, then by name.
+    // Returns the menu sorted from cheapest to most expensive. Java's list sort keeps equal
+    // items in the same order, and the list starts out A to Z, so same-price items stay alphabetical.
     public ArrayList<MenuItem> getItemsByPrice() {
         ArrayList<MenuItem> items = getItems();
         items.sort(Comparator.comparing(MenuItem::getPrice));
         return items;
     }
 
-    // Returns how many items are on the menu.
+    // How many items are on the menu.
     public int size() {
         return menu.size();
     }

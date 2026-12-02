@@ -6,21 +6,27 @@ import java.util.NoSuchElementException;
 import java.util.Scanner;
 
 /**
- * The text-based interface, started with {@code --cli}. It reads one line at a
- * time, shows each role its own numbered options, and sends every action to the
- * same {@link DeliverySystem} used by the desktop app, so both interfaces follow
- * the same rules.
+ * The terminal version of the app (run it with {@code --cli}).
+ *
+ * <p>It shows numbered options for whoever is logged in, reads what they type one
+ * line at a time, and passes each action to the same {@link DeliverySystem} the
+ * desktop window uses. So both versions follow the same rules, and the terminal
+ * code only has to deal with typing and printing.
  */
 public class TerminalApp {
     private final DeliverySystem system;
     private final Scanner input = new Scanner(System.in);
 
-    // Shares the same delivery system used by the desktop app.
+    // Hooks the terminal up to the shared DeliverySystem.
     public TerminalApp(DeliverySystem system) {
         this.system = system;
     }
 
-    // Runs the login menu and sends each user to their own dashboard.
+    // The main loop. If nobody is logged in it shows the sign-in menu. Otherwise it shows
+    // that role's options (through user.viewOptions(), which is polymorphism) and hands the
+    // choice to the matching xxxOption method. Option 9 is Activity for every role.
+    // A mistake like a wrong password or a bad number just prints the message and loops
+    // again, so the program doesn't crash.
     public void run() throws IOException {
         System.out.println("CS233 Delivery System");
         try {
@@ -68,12 +74,12 @@ public class TerminalApp {
                 }
             }
         } catch (NoSuchElementException ex) {
-            // End of input also closes the program when commands are piped in.
+            // When the input runs out (like when our tests pipe commands in), just quit normally.
         }
         System.out.println("Goodbye.");
     }
 
-    // Handles store approval, orders, accounts, drivers, and reports for the admin.
+    // Runs whichever admin option was picked (1-10): stores, approvals, orders, accounts, drivers, reports.
     private void adminOption(String option) throws IOException {
         switch (option) {
             case "1" -> showStores(system.getStores());
@@ -108,7 +114,7 @@ public class TerminalApp {
         }
     }
 
-    // Prints a sales report for the admin or a store.
+    // Prints a sales report. The admin's covers every store, and a store's covers just its own orders.
     private void showReport(SalesReport report) {
         System.out.println("\nSales report");
         System.out.print("Orders placed: " + report.getTotalOrders());
@@ -139,12 +145,14 @@ public class TerminalApp {
         }
     }
 
-    // Formats an average rating, or says there are none yet.
+    // Formats a rating like "4.50 / 5 from 3", or says "no ratings yet".
     private static String average(float value, int count) {
         return count == 0 ? "no ratings yet" : String.format(Locale.ROOT, "%.2f / 5 from %d", value, count);
     }
 
-    // Handles browsing, ordering, history, ratings, and cancellation for customers.
+    // Runs whichever customer option was picked (1-8): browse, order, history, rate, cancel,
+    // profile, search, order again. To order, you type the store's username, then the food
+    // separated by commas (type an item twice to get two), then an optional tip.
     private void customerOption(String option) throws IOException {
         switch (option) {
             case "1" -> {
@@ -198,7 +206,8 @@ public class TerminalApp {
         }
     }
 
-    // Asks for the driver and store ratings of a delivered order; either one can be skipped.
+    // Rates a delivered order: first the driver, then the store with an optional review.
+    // Press Enter to skip either one and come back to it later.
     private void rateOrder() throws IOException {
         int id = number("Order number: ");
         String driverText = read("Driver rating (1-5, decimals allowed, Enter to skip): ").trim();
@@ -214,7 +223,9 @@ public class TerminalApp {
         }
     }
 
-    // Handles the store owner's kitchen, menu, and store settings.
+    // Runs whichever store option was picked (1-14): incoming orders, confirm, ready, reject,
+    // menu changes, open/close, store details, and sales. On store details, pressing Enter
+    // keeps the current value.
     private void storeOption(String option) throws IOException {
         switch (option) {
             case "1" -> showOrders(system.getMyOrders());
@@ -274,7 +285,7 @@ public class TerminalApp {
         }
     }
 
-    // Handles the driver's assigned orders and delivery updates.
+    // Runs whichever driver option was picked: see orders, pick up, deliver, ratings and tips, profile.
     private void driverOption(String option) throws IOException {
         switch (option) {
             case "1" -> showOrders(system.getMyOrders());
@@ -291,7 +302,7 @@ public class TerminalApp {
         }
     }
 
-    // Lists stores with their rating, fee, and whether they are taking orders.
+    // Prints each store on one line: name, username, cuisine, rating, delivery fee, and open or closed.
     private void showStores(List<Store> stores) {
         System.out.println("\nStores");
         if (stores.isEmpty()) {
@@ -306,7 +317,7 @@ public class TerminalApp {
         }
     }
 
-    // Lists one store's food, marking sold-out items.
+    // Prints one store's menu, with "(sold out)" next to anything sold out.
     private void showMenu(String store) {
         Store details = system.getStore(store);
         System.out.println("\n" + details.getStoreName() + " menu");
@@ -321,7 +332,9 @@ public class TerminalApp {
         }
     }
 
-    // Prints order details without exposing another customer's history.
+    // Prints one line per order. The list comes from getMyOrders() (or getAllOrders() for an
+    // admin), so people only ever see their own orders. If an order is waiting for a driver,
+    // it also shows its place in line.
     private void showOrders(List<Order> orders) {
         if (orders.isEmpty()) {
             System.out.println("No orders yet.");
@@ -348,13 +361,13 @@ public class TerminalApp {
         }
     }
 
-    // Collects the information for a new customer or an admin-created user.
+    // Asks for a username, password, and email, then creates the account.
     private void addUser(String role) throws IOException {
         system.register(role, read("Username: "), read("Password (6+ characters): "), read("Email: "));
         System.out.println("Account created.");
     }
 
-    // Collects a new store's login and public details.
+    // Asks for a new store's login and its public details, then creates the store.
     private void addStore() throws IOException {
         String username = read("Username: ");
         String password = read("Password (6+ characters): ");
@@ -365,19 +378,20 @@ public class TerminalApp {
         system.registerStore(username, password, email, name, cuisine, fee.isEmpty() ? 0.0f : NumberUtil.parsePrice(fee));
     }
 
-    // Updates the current user's email and optional password.
+    // Lets the logged-in user change their email, and their password too if they type one.
     private void changeProfile() throws IOException {
         system.changeInfo(read("Email: "), read("New password (leave blank to keep): "));
         System.out.println("Profile saved.");
     }
 
-    // Reads a full line so names and paths can contain spaces.
+    // Shows a prompt and reads the whole line, so things like "California Roll" can have spaces.
     private String read(String prompt) {
         System.out.print(prompt);
         return input.nextLine();
     }
 
-    // Reads a whole number and gives a clear error for invalid input.
+    // Reads a whole number like an order number. Anything else gets a friendly error
+    // instead of a NumberFormatException crash.
     private int number(String prompt) {
         try {
             return Integer.parseInt(read(prompt).trim());

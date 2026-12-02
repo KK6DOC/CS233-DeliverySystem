@@ -4,12 +4,21 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 /**
- * The program's entry point. It reads the command-line options, opens the data
- * folder, and starts either the desktop window (default) or the terminal
- * interface ({@code --cli}).
+ * Where the program starts.
+ *
+ * <p>It reads the command-line options, opens the data folder, and then starts
+ * either the desktop window (the default) or the terminal version ({@code --cli}).
+ * Both versions share one DeliverySystem, so they follow exactly the same rules.
  */
 public class Main {
-    // Starts the desktop app by default, or the terminal version with --cli.
+    // Options:
+    //   --cli              use the terminal version instead of the window
+    //   --data-dir folder  keep the saved files somewhere else (handy for a clean demo)
+    //   --help             print how to run it
+    // If Menu.txt isn't in the current folder, we're probably running from the packaged JAR
+    // somewhere else, so it uses the Menu.txt next to the JAR and saves data in a
+    // ".cs233-delivery" folder in the user's home. If startup fails (a broken file, the
+    // folder already open), it shows the reason instead of crashing silently.
     public static void main(String[] args) {
         boolean cli = false;
         Path directory = Path.of("data");

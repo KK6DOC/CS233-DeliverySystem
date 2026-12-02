@@ -1,12 +1,14 @@
 /**
- * A restaurant (store-front) account, like a merchant on a food delivery
- * platform. The store owner manages their own menu, accepts or rejects incoming
- * orders, marks food ready for pickup, opens or closes the store, and sets the
- * delivery fee. Customers rate the store separately from the driver, and the
- * store keeps a rolling {@link RatingHistory} of its 20 most recent ratings.
+ * A restaurant account, the store side of the app (like a merchant on DoorDash or Uber Eats).
  *
- * <p>A store must be approved by an admin before customers can see it. Admins
- * can suspend or reinstate a store, but cannot change its menu.
+ * <p>The store owner runs their own menu, confirms or rejects incoming orders, marks
+ * food ready for pickup, opens or closes the store, and sets the delivery fee.
+ * Customers rate the store separately from the driver, and the store averages its
+ * last 20 ratings with a {@link RatingHistory}.
+ *
+ * <p>There are two separate switches. "Open" is the owner's choice, like store hours.
+ * "Active" means an admin approved it. Customers can only order when both are true.
+ * Admins can suspend or reinstate a store but they can't touch its menu.
  */
 public class Store extends User {
     /** How many recent ratings count toward a store's average. */
@@ -19,7 +21,9 @@ public class Store extends User {
     private boolean active;
     private final RatingHistory ratings = new RatingHistory(MAX_RATINGS);
 
-    // Creates a store account with its public details.
+    // Creates a store with its public details. The name is required (up to 40 characters),
+    // the cuisine is optional (up to 30), and the delivery fee has to be between $0 and $50.
+    // Throws IllegalArgumentException if any of these are wrong.
     public Store(String username, String passwordHash, String email, String storeName, String cuisine,
             float deliveryFee, boolean open, boolean active) {
         super(username, passwordHash, email);
@@ -33,13 +37,14 @@ public class Store extends User {
         this.active = active;
     }
 
-    // Identifies the store dashboard.
+    // Tells the app to open the store dashboard.
     @Override
     public String getRole() {
         return "Store";
     }
 
-    // Shows the options a store owner can use.
+    // Prints the store owner's numbered menu for the terminal version.
+    // Number 9 is Activity for every role, which is why "Remove menu item" is 10.
     @Override
     public void viewOptions() {
         System.out.println("\n1. Incoming orders\n2. Accept order (start preparing)\n3. Mark order ready for pickup"
@@ -49,62 +54,63 @@ public class Store extends User {
                 + "\n14. Change profile\n0. Log out");
     }
 
-    // Returns the name customers see.
+    // The restaurant name customers see, like "Main Street Grill".
     public String getStoreName() {
         return storeName;
     }
 
-    // Returns the kind of food, such as "Burgers" or "Sushi".
+    // The type of food, like "Burgers" or "Japanese". It can be empty.
     public String getCuisine() {
         return cuisine;
     }
 
-    // Returns the fee added to each order from this store.
+    // The fee added to every order from this store (0 means free delivery).
     public float getDeliveryFee() {
         return deliveryFee;
     }
 
-    // Returns whether the owner is taking orders right now.
+    // True if the owner has the store open right now.
     public boolean isOpen() {
         return open;
     }
 
-    // Opens or closes the store for new orders.
+    // Opens or closes the store. Only DeliverySystem calls this, after checking it's the owner.
     void setOpen(boolean open) {
         this.open = open;
     }
 
-    // Returns whether an admin has approved the store and not suspended it.
+    // True if an admin approved the store and hasn't suspended it.
     public boolean isActive() {
         return active;
     }
 
-    // Approves, suspends, or reinstates the store.
+    // Approves or suspends the store. Only DeliverySystem calls this, and only for an admin.
     void setActive(boolean active) {
         this.active = active;
     }
 
-    // Returns true when customers can place orders here.
+    // Customers can only order when the store is both open and approved.
     public boolean isAcceptingOrders() {
         return open && active;
     }
 
-    // Returns the average of the store's recent ratings, or zero.
+    // The store's average over its last 20 ratings (0 if it has none yet).
     public float getAverageRating() {
         return ratings.getAverage();
     }
 
-    // Returns how many recent ratings the average uses.
+    // How many ratings the average is based on, so the screen can say "(3 ratings)".
     public int getRatingCount() {
         return ratings.size();
     }
 
-    // Records one customer rating; called after the rating has been saved.
+    // Adds one customer rating. DeliverySystem calls this only after the rating is saved to the file.
     void addRating(float rating) {
         ratings.add(rating);
     }
 
-    // Copies the store with new public details, keeping its state and ratings.
+    // Name, cuisine, and fee are final, so to "edit" them I make a new Store with the new
+    // details. This copies over everything else (open, approved, and the ratings).
     Store withDetails(String passwordHash, String email, String name, String newCuisine, float fee) {
         Store copy = new Store(getUsername(), passwordHash, email, name, newCuisine, fee, open, active);
         copy.ratings.restore(ratings.getRatings());
